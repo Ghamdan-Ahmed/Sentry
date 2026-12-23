@@ -2,10 +2,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).resolve().parent
 RAW_DIR = ROOT / "data" / "raw"
-OUTPUT_DIR = ROOT / "data" / "processed"
-OUTPUT_FILE = OUTPUT_DIR / "features.csv"
+OUTPUT_FILE = ROOT / "data" / "processed" / "features.csv"
 
 ACCEL = ["accel_x", "accel_y", "accel_z"]
 GYRO = ["gyro_x", "gyro_y", "gyro_z"]
@@ -15,7 +14,7 @@ OLD_FORMAT = {
     "Acceleration x (m/s^2)": "accel_x",
     "Acceleration y (m/s^2)": "accel_y",
     "Acceleration z (m/s^2)": "accel_z",
-    "Absolute acceleration (m/s^2)": "absolute_accel",
+    "Absolute acceleration (m/s^2)": "absolute_accel"
 }
 
 LABELS = {
@@ -28,171 +27,160 @@ LABELS = {
     "slamming": "Slamming",
     "shake": "Shaking",
     "shaking": "Shaking",
-    "knock": "Knocking",
+    "knock": "Knocking"
 }
 
 
-def identify_label(filename):
-    tokens = Path(filename).stem.lower().split("_")
-
-    for token in tokens:
+def identify_label(file):
+    for token in file.stem.lower().split("_"):
         if token in LABELS:
             return LABELS[token]
+    raise ValueError(f"Unknown label: {file.name}")
 
-    return "Unknown"
 
-
-def process_recording(file):
+def load_recording(file):
     df = pd.read_csv(file)
     df.columns = df.columns.str.strip()
-
-    # Recognise the accelerometer-only format.
     df = df.rename(columns=OLD_FORMAT)
 
     required = ["time"] + ACCEL
-
     missing = set(required) - set(df.columns)
+
     if missing:
         raise ValueError(f"Missing columns: {sorted(missing)}")
 
-    # Convert available sensor data to numeric values.
-    available = ACCEL + [c for c in GYRO if c in df.columns]
-
-    for col in available:
-        df[col] = pd.to_numeric(df[col], errors="coerce")
-
     original_count = len(df)
+
+    for col in required + GYRO:
+        if col in df:
+            df[col] = pd.to_numeric(df[col], errors="coerce")
+        else:
+            df[col] = np.nan
+
+    df = df.replace([np.inf, -np.inf], np.nan)
     df = df.dropna(subset=required)
+    df = df.sort_values("time").drop_duplicates("time")
 
-    if df.empty:
-        raise ValueError("No valid sensor readings.")
+    if len(df) < 2:
+        raise ValueError("Insufficient sensor data")
 
-    features = {
-        "Sample Count": len(df),
-        "Dropped Rows": original_count - len(df),
+    return df, original_count - len(df)
+
+
+def split_idle(df, window=5):
+    start = df["time"].min() + 2
+    end = df["time"].max() - 2
+    samples = []
+
+    while start + window <= end:
+        sample = df[(df["time"] >= start) & (df["time"] < start + window)]
+
+        if len(sample) >= 2:
+            duration = sample["time"].max() - sample["time"].min()
+            if duration >= window * 0.95:
+                samples.append(sample)
+
+        start += window
+
+    return samples
+
+
+def magnitude_stats(values, name):
+    mag = np.linalg.norm(values, axis=1)
+
+    return {
+        f"Peak {name}": np.max(mag),
+        f"Mean {name}": np.mean(mag),
+        f"Std {name}": np.std(mag),
+        f"RMS {name}": np.sqrt(np.mean(mag ** 2))
     }
 
-    # Acceleration magnitude.
-    accel = df[ACCEL].to_numpy()
-    accel_mag = np.linalg.norm(accel, axis=1)
 
-    features.update({
-        "Peak Accel": np.max(accel_mag),
-        "Mean Accel": np.mean(accel_mag),
-        "Std Accel": np.std(accel_mag),
-        "RMS Accel": np.sqrt(np.mean(accel_mag ** 2)),
-    })
+def process_recording(df):
+    features = magnitude_stats(df[ACCEL].to_numpy(), "Accel")
+    gyro = df[["time"] + GYRO].dropna()
 
-    # Gyroscope features, only when available.
-    if all(c in df.columns for c in GYRO):
-        gyro = df[GYRO].dropna().to_numpy()
+    features["Sample Count"] = len(df)
+    features["Duration"] = df["time"].max() - df["time"].min()
+    features["Gyroscope Available"] = len(gyro) >= 2
+    features["Total Rotation"] = np.nan
 
-        if len(gyro):
-            gyro_mag = np.linalg.norm(gyro, axis=1)
+    if len(gyro) >= 2:
+        values = gyro[GYRO].to_numpy()
+        features.update(magnitude_stats(values, "Gyro"))
 
-            features.update({
-                "Peak Gyro": np.max(gyro_mag),
-                "Mean Gyro": np.mean(gyro_mag),
-                "Std Gyro": np.std(gyro_mag),
-                "RMS Gyro": np.sqrt(np.mean(gyro_mag ** 2)),
-                "Gyroscope Available": True,
-            })
-        else:
-            features["Gyroscope Available"] = False
+        speed = np.linalg.norm(values, axis=1)
+        dt = np.diff(gyro["time"].to_numpy())
+        rotation = np.sum((speed[:-1] + speed[1:]) * dt / 2)
+
+        features["Total Rotation"] = np.degrees(rotation)
     else:
-        features["Gyroscope Available"] = False
+        for stat in ["Peak", "Mean", "Std", "RMS"]:
+            features[f"{stat} Gyro"] = np.nan
 
-    # Per-axis statistics.
     for col in ACCEL + GYRO:
-        if col in df.columns:
-            values = df[col].dropna()
-
-            if len(values):
-                features[f"{col}_mean"] = values.mean()
-                features[f"{col}_std"] = values.std()
-                features[f"{col}_min"] = values.min()
-                features[f"{col}_max"] = values.max()
-            else:
-                features[f"{col}_mean"] = np.nan
-                features[f"{col}_std"] = np.nan
-                features[f"{col}_min"] = np.nan
-                features[f"{col}_max"] = np.nan
-        else:
-            for stat in ["mean", "std", "min", "max"]:
-                features[f"{col}_{stat}"] = np.nan
-
-    # Recording duration.
-    timestamps = pd.to_numeric(df["time"], errors="coerce").dropna()
-
-    features["Duration"] = (
-        timestamps.max() - timestamps.min()
-        if len(timestamps) >= 2 else np.nan
-    )
+        values = df[col].dropna()
+        features[f"{col}_mean"] = values.mean()
+        features[f"{col}_std"] = values.std()
+        features[f"{col}_min"] = values.min()
+        features[f"{col}_max"] = values.max()
 
     return features
 
 
 def main():
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-
     results = []
     errors = []
+    recordings = 0
 
-    for participant in ["P1", "P2"]:
-        folder = RAW_DIR / participant
-
-        if not folder.exists():
-            print(f"Participant folder missing: {participant}")
-            continue
-
+    for batch in ["P1", "P2"]:
+        folder = RAW_DIR / batch
         files = sorted(folder.glob("*.csv"))
 
-        print(f"\nProcessing {participant}: {len(files)} files")
+        if not files:
+            errors.append(f"No recordings found in {batch}")
+            continue
+
         for file in files:
             try:
-                features = process_recording(file)
+                df, dropped = load_recording(file)
+                label = identify_label(file)
+                samples = split_idle(df) if label == "Idle" else [df]
 
-                results.append({
-                    "Batch": participant,
-                    "Recording": file.name,
-                    "Label": identify_label(file.name),
-                    **features,
-                })
+                if not samples:
+                    raise ValueError("No valid samples")
 
-                print(f"SUCCESS: {file.name}")
+                for i, sample in enumerate(samples, start=1):
+                    results.append({
+                        "Batch": batch,
+                        "Recording": file.name,
+                        "Window": i,
+                        "Label": label,
+                        "Dropped Rows": dropped,
+                        **process_recording(sample)
+                    })
 
-            except Exception as error:
-                errors.append((participant, file.name, str(error)))
-                print(f"FAILED: {file.name}: {error}")
+                recordings += 1
 
-    if not results:
-        print("\nNo recordings processed successfully.")
+            except Exception as e:
+                errors.append(f"{file.name}: {e}")
+
+    if errors:
+        for error in errors:
+            print(error)
         return
 
     output = pd.DataFrame(results)
-    output = output.sort_values(
-        ["Batch", "Recording"]
-    )
+    output = output.sort_values(["Batch", "Recording", "Window"])
 
+    OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
     output.to_csv(OUTPUT_FILE, index=False)
 
-    print("\n========== SENTRY REPORT ==========")
-    print(f"Successful recordings: {len(results)}")
-    print(f"Failed recordings: {len(errors)}")
-    print(f"Output file: {OUTPUT_FILE}")
-
-    print("\nParticipant breakdown:")
-    print(output["Batch"].value_counts())
-
-    print("\nEvent breakdown:")
+    print(f"Recordings: {recordings}")
+    print(f"Samples: {len(output)}")
+    print(f"Columns: {len(output.columns)}")
     print(output["Label"].value_counts())
-
-    if errors:
-        print("\nErrors:")
-        for participant, filename, error in errors:
-            print(participant, filename, error)
-
-    print("\nRaw recordings were not modified.")
+    print(output["Gyroscope Available"].value_counts())
 
 
 if __name__ == "__main__":
