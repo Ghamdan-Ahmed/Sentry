@@ -1,726 +1,397 @@
 import * as THREE from "three"
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js"
-import { record, plot, clear } from "./dashboard.js"
+
+import {
+    scene, camera, renderer, canvas, apartment,
+    door, slab, sensor, magnetGroup,
+    ledMaterial, handle, bolt,
+    assembly, assemblyParts,
+    assemblyLight, rimLight, partInfo
+} from "./apartment.js"
+
+import * as security from "./dashboard.js"
 
 const get = id => document.getElementById(id)
-const container = get("scene")
-
-const scene = new THREE.Scene()
-const camera = new THREE.PerspectiveCamera(46, 1, 0.01, 40)
-
-const renderer = new THREE.WebGLRenderer({
-    antialias: true
-})
-
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
-renderer.shadowMap.enabled = true
-renderer.shadowMap.type = THREE.PCFSoftShadowMap
-renderer.outputColorSpace = THREE.SRGBColorSpace
-
-container.appendChild(renderer.domElement)
-
-const canvas = renderer.domElement
-
-function resize() {
-    const width = container.clientWidth
-    const height = container.clientHeight
-
-    renderer.setSize(width, height)
-    camera.aspect = width / height
-    camera.updateProjectionMatrix()
-}
-
-window.addEventListener("resize", resize)
-resize()
-
-const apartment = new THREE.Group()
-scene.add(apartment)
-
-const assembly = new THREE.Group()
-scene.add(assembly)
-assembly.visible = false
-
-function material(color, metalness = 0, roughness = 0.65) {
-    return new THREE.MeshStandardMaterial({
-        color,
-        metalness,
-        roughness
-    })
-}
-
-function mesh(parent, geometry, mat, x, y, z) {
-    const object = new THREE.Mesh(geometry, mat)
-
-    object.position.set(x, y, z)
-    object.castShadow = true
-    object.receiveShadow = true
-
-    parent.add(object)
-
-    return object
-}
-
-function box(parent, mat, x, y, z, w, h, d, radius = 0) {
-    const geometry = radius
-        ? new RoundedBoxGeometry(w, h, d, 3, radius)
-        : new THREE.BoxGeometry(w, h, d)
-
-    return mesh(parent, geometry, mat, x, y, z)
-}
-
-function cylinder(parent, mat, x, y, z, radius, height) {
-    return mesh(
-        parent,
-        new THREE.CylinderGeometry(radius, radius, height, 32),
-        mat, x, y, z
-    )
-}
-
-function texture(color, type = "wall") {
-    const image = document.createElement("canvas")
-    image.width = image.height = 1024
-
-    const ctx = image.getContext("2d")
-
-    ctx.fillStyle = color
-    ctx.fillRect(0, 0, 1024, 1024)
-
-    if (type === "wood") {
-        for (let i = 0; i < 2300; i++) {
-            const x = Math.random() * 1024
-            const y = Math.random() * 1024
-
-            ctx.beginPath()
-
-            ctx.strokeStyle = Math.random() > 0.5
-                ? "rgba(255,210,170,0.08)"
-                : "rgba(25,12,4,0.14)"
-
-            ctx.lineWidth = Math.random() * 2
-
-            ctx.moveTo(x, y)
-
-            ctx.bezierCurveTo(
-                x + Math.random() * 8,
-                y + 110,
-                x - Math.random() * 8,
-                y + 250,
-                x,
-                y + 420
-            )
-
-            ctx.stroke()
-        }
-    }
-
-    if (type === "rug") {
-        for (let i = 0; i < 1024; i += 5) {
-            ctx.fillStyle = "rgba(255,255,255,0.07)"
-            ctx.fillRect(i, 0, 2, 1024)
-
-            ctx.fillStyle = "rgba(0,0,0,0.12)"
-            ctx.fillRect(0, i, 1024, 2)
-        }
-
-        ctx.strokeStyle = "#393832"
-        ctx.lineWidth = 25
-        ctx.strokeRect(28, 28, 968, 968)
-
-        ctx.strokeStyle = "#8d8576"
-        ctx.lineWidth = 6
-        ctx.strokeRect(55, 55, 914, 914)
-    }
-
-    for (let i = 0; i < 65000; i++) {
-        ctx.fillStyle = Math.random() < 0.5
-            ? "rgba(255,255,255,0.06)"
-            : "rgba(0,0,0,0.075)"
-
-        ctx.fillRect(
-            Math.random() * 1024,
-            Math.random() * 1024,
-            Math.random() * 3,
-            Math.random() * 3
-        )
-    }
-
-    const map = new THREE.CanvasTexture(image)
-    map.colorSpace = THREE.SRGBColorSpace
-    map.anisotropy = 4
-
-    return new THREE.MeshStandardMaterial({
-        map,
-        roughness: type === "wood" ? 0.57 : 0.94
-    })
-}
-
-const plaster = texture("#8b857b")
-const hallwayWall = texture("#77746e")
-const walnut = texture("#70432e", "wood")
-const rackWood = texture("#63432e", "wood")
-const rugMaterial = texture("#666158", "rug")
-
-const black = material(0x202124, 0.2)
-const trim = material(0x353432)
-const steel = material(0xb9b7ae, 0.55, 0.3)
-const housing = material(0x242528, 0.22, 0.4)
-const white = material(0xd5d0c4)
-const rubber = material(0x292928)
-
-const background = new THREE.Color(0x17181a)
-scene.background = background
-
-const ambient = new THREE.HemisphereLight(
-    0xeaf1ff,
-    0xb49f92,
-    1.05
-)
-
-scene.add(ambient)
-
-const sunlight = new THREE.DirectionalLight(0xffead1, 1.35)
-
-sunlight.position.set(-2.5, 3, 3)
-sunlight.castShadow = true
-sunlight.shadow.mapSize.set(2048, 2048)
-sunlight.shadow.normalBias = 0.001
-
-Object.assign(sunlight.shadow.camera, {
-    left: -3.5,
-    right: 3.5,
-    top: 3.5,
-    bottom: -2
-})
-
-sunlight.shadow.camera.updateProjectionMatrix()
-scene.add(sunlight)
-
-function light(x, y, z, color, intensity, distance) {
-    const lamp = new THREE.PointLight(color, intensity, distance)
-    lamp.position.set(x, y, z)
-    apartment.add(lamp)
-    return lamp
-}
-
-light(-1.25, 2.24, 0.65, 0xffcf98, 2.5, 3.5)
-light(1.15, 2.18, 0.8, 0xffd6a9, 2, 3.5)
-light(0, 2.3, -1.35, 0xe0e8ff, 3.2, 4)
-
-for (const side of [-1, 1]) {
-    box(apartment, plaster,
-        side * 2.51, 1.55, -0.139,
-        4, 3.1, 0.22)
-
-    box(apartment, trim,
-        side * 0.489, 1.06, -0.055,
-        0.058, 2.12, 0.128, 0.003)
-
-    box(apartment, trim,
-        side * 0.527, 1.08, -0.006,
-        0.026, 2.16, 0.055, 0.002)
-
-    box(apartment, trim,
-        side * 2.525, 0.055, -0.008,
-        4, 0.11, 0.043)
-
-    box(apartment, trim,
-        side * 2.525, 0.115, -0.006,
-        4, 0.012, 0.04)
-}
-
-box(apartment, plaster, 0, 2.65, -0.139,
-    1.02, 1.1, 0.22)
-
-box(apartment, trim, 0, 2.129, -0.055,
-    1.04, 0.06, 0.13)
-
-box(apartment, trim, 0, 2.166, -0.006,
-    1.08, 0.025, 0.055)
-
-box(apartment, white, 0, 3, 0, 10, 0.1, 10)
-
-const floorColors = [
-    "#503b30",
-    "#574035",
-    "#49372e",
-    "#594336"
-]
-
-const boards = floorColors.map(color => texture(color, "wood"))
-
-box(apartment, black, 0, -0.032, 2, 10, 0.04, 4)
-
-for (let i = -22; i <= 22; i++) {
-    for (let j = 0; j < 3; j++) {
-        const board = boards[Math.floor(Math.random() * boards.length)]
-
-        const plank = box(
-            apartment,
-            board,
-            i * 0.175,
-            -0.01,
-            j * 1.55 + 0.775,
-            0.1735,
-            0.02,
-            1.548
-        )
-
-        plank.receiveShadow = true
-    }
-}
-
-box(apartment, steel, 0, 0.003, -0.05,
-    0.92, 0.006, 0.13)
-
-box(apartment, rugMaterial, 0.01, 0.0035, 0.65,
-    1.13, 0.006, 0.78, 0.002)
-
-function makeShoe(parent, x, y, z, color, turn) {
-    const shoe = new THREE.Group()
-
-    shoe.position.set(x, y, z)
-    shoe.rotation.y = turn
-    parent.add(shoe)
-
-    const fabric = material(color, 0, 0.9)
-
-    box(shoe, rubber, 0, 0.012, 0,
-        0.093, 0.024, 0.245, 0.011)
-
-    box(shoe, fabric, 0, 0.037, -0.005,
-        0.089, 0.054, 0.227, 0.026)
-
-    box(shoe, fabric, 0, 0.061, -0.055,
-        0.083, 0.058, 0.115, 0.025)
-
-    box(shoe, black, 0, 0.09, -0.073,
-        0.052, 0.004, 0.059, 0.002)
-
-    for (let i = 0; i < 4; i++) {
-        box(shoe, white, 0, 0.069 - i * 0.001,
-            -0.005 + i * 0.015,
-            0.052, 0.003, 0.004)
-    }
-}
-
-function shoeRack() {
-    const rack = new THREE.Group()
-
-    rack.position.set(-1.19, 0, 0.22)
-    apartment.add(rack)
-
-    for (const x of [-0.37, 0.37]) {
-        for (const z of [-0.14, 0.14]) {
-            box(rack, black, x, 0.245, z,
-                0.023, 0.49, 0.023, 0.003)
-        }
-    }
-
-    for (const y of [0.065, 0.255, 0.47]) {
-        box(rack, rackWood, 0, y, 0,
-            0.8, 0.025, 0.355, 0.005)
-    }
-
-    makeShoe(rack, -0.23, 0.078, 0, 0x212224, 0.05)
-    makeShoe(rack, -0.11, 0.078, 0.01, 0x212224, -0.06)
-
-    makeShoe(rack, 0.095, 0.078, 0, 0x635647, 0.08)
-    makeShoe(rack, 0.218, 0.078, -0.012, 0x635647, 0.02)
-
-    makeShoe(rack, -0.16, 0.268, 0, 0xaaa9a1, -0.07)
-    makeShoe(rack, -0.03, 0.268, 0.01, 0xaaa9a1, 0.05)
-
-    const tray = material(0x353535, 0.2)
-
-    box(rack, tray, 0.19, 0.495, 0,
-        0.22, 0.026, 0.145, 0.009)
-
-    const keyring = mesh(
-        rack,
-        new THREE.TorusGeometry(0.021, 0.002, 8, 28),
-        steel,
-        0.17, 0.513, 0.01
-    )
-
-    keyring.rotation.x = Math.PI / 2
-
-    const key = box(rack, steel, 0.208, 0.513, 0.01,
-        0.057, 0.004, 0.012)
-
-    key.rotation.y = 0.24
-}
-
-shoeRack()
-
-function switchPanel(x, y) {
-    box(apartment, white, x, y, -0.011,
-        0.084, 0.137, 0.037, 0.005)
-
-    box(apartment, material(0xbcb8ae), x, y, 0.009,
-        0.047, 0.085, 0.01, 0.003)
-
-    const rocker = box(apartment, white, x, y, 0.017,
-        0.038, 0.073, 0.012, 0.003)
-
-    rocker.rotation.x = -0.12
-}
-
-switchPanel(0.72, 1.13)
-
-function wallArt() {
-    const picture = document.createElement("canvas")
-
-    picture.width = 512
-    picture.height = 640
-
-    const ctx = picture.getContext("2d")
-
-    const sky = ctx.createLinearGradient(0, 0, 0, 640)
-
-    sky.addColorStop(0, "#aba69c")
-    sky.addColorStop(1, "#575956")
-
-    ctx.fillStyle = sky
-    ctx.fillRect(0, 0, 512, 640)
-
-    for (let layer = 0; layer < 3; layer++) {
-        for (let i = 0; i < 16; i++) {
-            const x = Math.random() * 512
-            const height = 80 + Math.random() * 350
-
-            ctx.fillStyle = ["#666963", "#474a47", "#292d2c"][layer]
-
-            ctx.fillRect(
-                x,
-                640 - height + layer * 60,
-                28 + Math.random() * 50,
-                height
-            )
-        }
-    }
-
-    const map = new THREE.CanvasTexture(picture)
-    map.colorSpace = THREE.SRGBColorSpace
-
-    box(apartment, black, 1.25, 1.54, 0,
-        0.49, 0.635, 0.045, 0.004)
-
-    box(apartment, white, 1.25, 1.54, 0.024,
-        0.454, 0.599, 0.005)
-
-    box(apartment, new THREE.MeshStandardMaterial({ map }),
-        1.25, 1.54, 0.028,
-        0.39, 0.53, 0.005)
-}
-
-wallArt()
-
-const corridorFloor = texture("#5a5856", "rug")
-const corridorDoor = texture("#49382b", "wood")
-
-box(apartment, hallwayWall, 0, 1.5, -2.65,
-    10, 3, 0.15)
-
-box(apartment, corridorFloor, 0, -0.02, -1.4,
-    10, 0.04, 2.8)
-
-box(apartment, trim, 0, 0.06, -2.55,
-    10, 0.12, 0.055)
-
-for (const x of [-2.25, 0, 2.25]) {
-    box(apartment, black, x, 1.065, -2.55,
-        1.02, 2.13, 0.09)
-
-    box(apartment, corridorDoor, x, 1.04, -2.495,
-        0.91, 2.08, 0.05)
-
-    box(apartment, steel, x + 0.36, 0.98, -2.44,
-        0.13, 0.022, 0.07, 0.005)
-}
-
-function doorNumber(text, x, y, z) {
-    const image = document.createElement("canvas")
-
-    image.width = 512
-    image.height = 256
-
-    const ctx = image.getContext("2d")
-
-    ctx.fillStyle = "#242424"
-    ctx.fillRect(0, 0, 512, 256)
-
-    ctx.font = "130px Arial"
-    ctx.textAlign = "center"
-    ctx.textBaseline = "middle"
-    ctx.fillStyle = "#e7d3ae"
-    ctx.fillText(text, 256, 136)
-
-    const map = new THREE.CanvasTexture(image)
-    map.colorSpace = THREE.SRGBColorSpace
-
-    box(apartment, new THREE.MeshStandardMaterial({ map }),
-        x, y, z, 0.27, 0.135, 0.025)
-}
-
-doorNumber("07B", -0.69, 1.5, -2.53)
-
-const door = new THREE.Group()
-door.position.x = -0.46
-apartment.add(door)
-
-const slab = box(door, walnut,
-    0.458, 1.052, -0.025,
-    0.916, 2.09, 0.05, 0.003)
-
-for (const y of [0.23, 1.05, 1.87]) {
-    cylinder(door, steel, 0.001, y, 0.005, 0.01, 0.115)
-
-    box(door, steel, 0.018, y, 0.003,
-        0.031, 0.107, 0.005, 0.002)
-
-    for (const offset of [-0.032, 0.032]) {
-        const screw = cylinder(
-            door, black, 0.021, y + offset, 0.007,
-            0.003, 0.002
-        )
-
-        screw.rotation.x = Math.PI / 2
-    }
-}
-
-function disc(x, y, radius, z = 0.009, mat = steel) {
-    const part = cylinder(
-        door, mat, x, y, z, radius, 0.02
-    )
-
-    part.rotation.x = Math.PI / 2
-
-    return part
-}
-
-disc(0.83, 0.98, 0.034)
-disc(0.83, 1.14, 0.032)
-disc(0.46, 1.56, 0.012)
-disc(0.46, 1.56, 0.006, 0.012, black)
-
-const bolt = box(door, steel, 0.83, 1.14, 0.029,
-    0.045, 0.014, 0.023, 0.005)
-
-box(door, steel, 0.83, 0.98, 0.042,
-    0.024, 0.025, 0.06, 0.006)
-
-const handle = box(door, steel, 0.77, 0.98, 0.073,
-    0.15, 0.025, 0.025, 0.009)
-
-function enclosureGeometry() {
-    const shape = new THREE.Shape()
-
-    shape.moveTo(-0.026, -0.064)
-    shape.lineTo(-0.016, -0.074)
-    shape.lineTo(0.016, -0.074)
-    shape.lineTo(0.026, -0.064)
-    shape.lineTo(0.026, 0.064)
-    shape.lineTo(0.016, 0.074)
-    shape.lineTo(-0.016, 0.074)
-    shape.lineTo(-0.026, 0.064)
-    shape.closePath()
-
-    return new THREE.ExtrudeGeometry(shape, {
-        depth: 0.019,
-        bevelEnabled: true,
-        bevelSegments: 1,
-        bevelThickness: 0.005,
-        bevelSize: 0.004
-    })
-}
-
-const sensor = new THREE.Group()
-sensor.position.set(0.884, 1.76, 0)
-door.add(sensor)
-
-const mountingPlate = box(sensor, black,
-    0, 0, 0.003,
-    0.054, 0.149, 0.006, 0.003)
-
-const cover = mesh(sensor,
-    enclosureGeometry(),
-    housing,
-    0, 0, 0.011)
-
-const ledMaterial = new THREE.MeshBasicMaterial({
-    color: 0x68ffc4
-})
-
-const ledSlot = box(sensor, black,
-    0, 0, 0.035,
-    0.005, 0.023, 0.002, 0.001)
-
-const indicator = box(sensor, ledMaterial,
-    0, 0, 0.036,
-    0.0027, 0.02, 0.002, 0.001)
-
-const magnetGroup = new THREE.Group()
-magnetGroup.position.set(0.478, 1.76, 0)
-apartment.add(magnetGroup)
-
-const magnet = box(magnetGroup, housing,
-    0, 0, 0.019,
-    0.03, 0.094, 0.02, 0.006)
-
-box(magnetGroup, black,
-    0, 0, 0.01,
-    0.029, 0.092, 0.004, 0.002)
-
-const partInfo = {
-    cover: {
-        name: "Front enclosure",
-        description:
-            "The protective outer housing surrounds the internal electronics. Chamfered edges follow the proposed Sentry enclosure design."
-    },
-
-    led: {
-        name: "Status indicator",
-        description:
-            "A recessed vertical indicator communicates device status, magnetic contact changes and detected impacts."
-    },
-
-    plate: {
-        name: "Mounting plate",
-        description:
-            "The rear plate provides a mounting surface between the enclosure and the interior face of the door."
-    },
-
-    magnet: {
-        name: "Magnetic contact",
-        description:
-            "The smaller housing stays attached to the doorframe. Its separation from the main sensor provides a reference for determining whether the door is open."
-    }
-}
-
-const assemblyParts = {}
-
-function addPart(name, originals, start, end) {
-    const group = new THREE.Group()
-
-    originals.forEach(original => {
-        const copy = original.clone()
-
-        copy.material = original.material.clone()
-        copy.userData.part = name
-
-        group.add(copy)
-    })
-
-    group.position.copy(start)
-
-    group.userData = {
-        name,
-        start,
-        end
-    }
-
-    assembly.add(group)
-    assemblyParts[name] = group
-
-    return group
-}
-
-addPart(
-    "cover",
-    [cover, ledSlot],
-    new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3(-0.036, 0.005, 0.025)
-)
-
-addPart(
-    "led",
-    [indicator],
-    new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3(-0.11, 0.005, 0.04)
-)
-
-addPart(
-    "plate",
-    [mountingPlate],
-    new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3(0.047, 0, -0.015)
-)
-
-addPart(
-    "magnet",
-    magnetGroup.children,
-    new THREE.Vector3(0.054, 0, 0),
-    new THREE.Vector3(0.127, 0, -0.025)
-)
-
-assembly.position.set(0.424, 1.76, 0)
-
-const assemblyLight = new THREE.DirectionalLight(0xffffff, 2.4)
-
-assemblyLight.position.set(2, 4, 3)
-assemblyLight.visible = false
-
-scene.add(assemblyLight)
-
-const rimLight = new THREE.DirectionalLight(0xb5c7e2, 2)
-
-rimLight.position.set(-3, 2, -2)
-rimLight.visible = false
-
-scene.add(rimLight)
-
-let angle = 0
-let speed = 0
-let target = 0
-let locked = false
-let tool = "hand"
-let drag = null
-let vibration = 0
-let impact = ""
-let time = 0
-let previousContact = true
-
-let mode = "door"
-let zoom = 0
-let explosion = 0
-let selectedPart = "cover"
 
 const pointer = new THREE.Vector2()
 const raycaster = new THREE.Raycaster()
 
-const fistCursor =
-    'url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2736%27 height=%2736%27 viewBox=%270 0 36 36%27%3E%3Cpath fill=%27%23e3b38a%27 stroke=%27%23282625%27 stroke-width=%272%27 stroke-linejoin=%27round%27 d=%27M5 21V10Q8 4 12 9Q15 2 19 8Q23 4 26 10Q32 7 32 15V23L27 31H11ZM12 9V16M19 8V16M26 10V16M6 21Q7 15 19 18L20 22L13 24%27/%3E%3C/svg%3E") 18 15, crosshair'
+let angle = 0
+let speed = 0
+let target = 0
 
-function log(message) {
-    const timestamp = new Date().toLocaleTimeString("en-GB")
+let locked = false
+let tool = "hand"
+let mode = "door"
 
-    get("log").textContent = [
-        timestamp + "  " + message,
-        ...get("log").textContent.split("\n")
-    ].slice(0, 5).join("\n")
+let drag = null
+let charging = null
+let vibration = 0
+let resistance = 0
+let handleMotion = 0
+
+let pullRegistered = false
+let previousDragY = 0
+let releaseVelocity = 0
+let lastPointerTime = 0
+let lastPointerSpeed = 0
+let flingActive = false
+let impactCooldown = 0
+let knockPulse = 0
+let knockElapsed = 10
+let knockFrequency = 28
+let closureBounce = 0
+
+let time = 0
+let zoom = 0
+let explosion = 0
+
+let selectedPart = "cover"
+let sensorX = 0.884
+let sensorY = 1.76
+
+let impactX = 0
+let impactY = 0
+let impactStrength = 0
+let impactAge = 10
+
+let noise = null
+let replay = null
+
+let ledColor = "#82dbb3"
+
+const placements = {
+    upper: {
+        x: 0.884,
+        y: 1.76
+    },
+
+    middle: {
+        x: 0.884,
+        y: 1.34
+    },
+
+    lower: {
+        x: 0.884,
+        y: 0.47
+    },
+
+    hinge: {
+        x: 0.032,
+        y: 1.76
+    }
 }
 
-function hit(message, force) {
-    vibration = force
-    impact = message
-    log(message)
+const handlePivot = new THREE.Group()
+
+handlePivot.position.set(0.83, 0.98, 0.073)
+
+door.add(handlePivot)
+
+handlePivot.attach(handle)
+
+handle.position.set(-0.06, 0, 0)
+
+const overlayMaterial = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+
+    uniforms: {
+        sensorPosition: {
+            value: new THREE.Vector2(sensorX, sensorY)
+        },
+
+        impactPosition: {
+            value: new THREE.Vector2(0, 0)
+        },
+
+        showHeat: {
+            value: 0
+        },
+
+        showWaves: {
+            value: 1
+        },
+
+        waveAge: {
+            value: 10
+        },
+
+        strength: {
+            value: 0
+        }
+    },
+
+    vertexShader: `
+        varying vec2 vUv;
+
+        void main() {
+            vUv = uv;
+
+            gl_Position = projectionMatrix
+                * modelViewMatrix
+                * vec4(position, 1.0);
+        }
+    `,
+
+    fragmentShader: `
+        varying vec2 vUv;
+
+        uniform vec2 sensorPosition;
+        uniform vec2 impactPosition;
+
+        uniform float showHeat;
+        uniform float showWaves;
+        uniform float waveAge;
+        uniform float strength;
+
+        void main() {
+            vec2 point = vec2(
+                vUv.x * 0.916,
+                vUv.y * 2.09 + 0.007
+            );
+
+            float dist = distance(point, sensorPosition);
+
+            float response = exp(-0.72 * dist);
+
+            vec3 low = vec3(0.96, 0.42, 0.15);
+            vec3 middle = vec3(0.97, 0.79, 0.28);
+            vec3 high = vec3(0.24, 0.94, 0.62);
+
+            vec3 heat = mix(
+                low,
+                middle,
+                smoothstep(0.14, 0.52, response)
+            );
+
+            heat = mix(
+                heat,
+                high,
+                smoothstep(0.52, 0.93, response)
+            );
+
+            float contours = pow(
+                0.5 + 0.5 * cos(dist * 24.0),
+                18.0
+            );
+
+            float alpha =
+                showHeat * (0.14 + contours * 0.065);
+
+            float d = distance(point, impactPosition);
+
+            float age = waveAge;
+            float radius = age * 3.8;
+
+            float width = 0.012 + d * 0.016;
+
+            float front = exp(
+                -abs(d - radius) / width
+            );
+
+            float tail = exp(
+                -abs(d - radius + 0.085) /
+                (width * 1.4)
+            );
+
+            float energy =
+                showWaves * sqrt(max(strength, 0.0));
+
+            float ripple =
+                energy *
+                (front + 0.32 * tail) *
+                exp(-1.45 * d);
+
+            float hit =
+                energy *
+                exp(-26.0 * d - 12.0 * age);
+
+            float path = distance(
+                sensorPosition,
+                impactPosition
+            );
+
+            float lag = age - path / 3.8;
+
+            float glow =
+                energy *
+                exp(-0.72 * path - 12.0 * dist) *
+                smoothstep(-0.02, 0.03, lag) *
+                exp(-7.0 * max(lag, 0.0));
+
+            float amber =
+                0.52 * ripple + 0.64 * hit;
+
+            float mint = 0.92 * glow;
+
+            float opacity =
+                alpha + amber + mint;
+
+            vec3 tint = (
+                heat * alpha +
+                vec3(1.0, 0.74, 0.46) * amber +
+                vec3(0.43, 1.0, 0.79) * mint
+            ) / max(opacity, 0.0001);
+
+            gl_FragColor = vec4(
+                tint,
+                min(opacity, 0.72)
+            );
+        }
+    `
+})
+
+const overlay = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.915, 2.089),
+    overlayMaterial
+)
+
+overlay.position.set(0.458, 1.052, 0.0015)
+overlay.renderOrder = 3
+
+door.add(overlay)
+
+// SENTRY_IMPACT_V2
+
+const fistCursor = "crosshair"
+
+function sensitivity(x, y) {
+    const distance = Math.hypot(
+        x - sensorX,
+        y - sensorY
+    )
+
+    return 0.25 + 0.75 * Math.exp(-0.72 * distance)
+}
+
+function applyImpact(x, y, strength) {
+    impactX = x
+    impactY = y
+
+    impactStrength = strength
+    impactAge = 0
+
+    const response = sensitivity(x, y)
+
+    const reference =
+        physicalCalibration.classes.Knocking["Peak Accel"]
+
+    const force = THREE.MathUtils.clamp(
+        strength,
+        0.12,
+        1
+    )
+
+    const forceCurve =
+        0.72 + 2.65 * Math.pow(force, 1.65)
+
+    const transmission =
+        0.72 + response * 0.48
+
+    knockPulse =
+        reference *
+        forceCurve *
+        transmission
+
+    knockElapsed = 0
+
+    knockFrequency =
+        24 + Math.random() * 6
+
+    security.knock(strength)
+}
+
+function mountSensor(name) {
+    const position = placements[name]
+
+    sensorX = position.x
+    sensorY = position.y
+
+    sensor.position.set(sensorX, sensorY, 0)
+
+    const magnetX = name === "hinge"
+        ? -0.478
+        : 0.478
+
+    magnetGroup.position.set(magnetX, sensorY, 0)
+
+    overlayMaterial.uniforms.sensorPosition.value.set(
+        sensorX,
+        sensorY
+    )
+
+    assembly.position.set(
+        sensorX - 0.46,
+        sensorY,
+        0
+    )
+
+    assemblyParts.magnet.userData.start.x =
+        magnetX - (sensorX - 0.46)
+
+    get("placementNote").textContent = name === "hinge"
+        ? "Near the hinge, rotational displacement is smaller. Contact separation may occur later."
+        : "The sensor and frame magnet are aligned at this mounting height."
+
+    security.log("Sensor position changed")
+}
+
+get("placement").onchange = event => {
+    if (mode !== "door") return
+
+    mountSensor(event.target.value)
+}
+
+get("heatmap").onchange = () => {
+    get("heatLegend").hidden = !get("heatmap").checked
+}
+
+function updateOverlay() {
+    const uniforms = overlayMaterial.uniforms
+
+    uniforms.showHeat.value =
+        get("heatmap").checked ? 1 : 0
+
+    uniforms.showWaves.value =
+        get("waves").checked ? 1 : 0
+
+    uniforms.waveAge.value = impactAge
+    uniforms.strength.value = impactStrength
+
+    uniforms.impactPosition.value.set(
+        impactX,
+        impactY
+    )
+
+    overlay.visible =
+        mode === "door" || mode === "replay"
+
+    get("heatLegend").hidden =
+        !get("heatmap").checked || mode !== "door"
 }
 
 function selectPart(name) {
     selectedPart = name
 
     get("partName").textContent = partInfo[name].name
-    get("partDescription").textContent = partInfo[name].description
+
+    get("partDescription").textContent =
+        partInfo[name].description
 
     document.querySelectorAll("[data-part]").forEach(button => {
-        button.classList.toggle("selected", button.dataset.part === name)
+        button.classList.toggle(
+            "selected",
+            button.dataset.part === name
+        )
     })
 
     Object.entries(assemblyParts).forEach(([key, part]) => {
         part.children.forEach(child => {
             if (child.material.emissive) {
                 child.material.emissive.set(
-                    key === selectedPart ? 0x392616 : 0x000000
+                    key === name ? 0x392616 : 0x000000
                 )
             }
         })
@@ -735,12 +406,14 @@ function updateControls() {
     const normal = mode === "door"
     const inspecting = mode === "inspect"
     const exploring = mode === "assembly"
+    const replaying = mode === "replay"
 
     get("normalControls").hidden = !normal
     get("inspectControls").hidden = !inspecting
     get("assemblyControls").hidden = !exploring
+    get("replayControls").hidden = !replaying
 
-    get("monitor").hidden = !normal
+    get("regularPanel").hidden = !(normal || replaying)
     get("inspectionPanel").hidden = !inspecting
     get("hardwarePanel").hidden = !exploring
 
@@ -752,13 +425,17 @@ function updateControls() {
         : "Lock door"
 
     if (normal) {
-        get("sectionNumber").textContent = "01 / TEST ENVIRONMENT"
+        get("sectionNumber").textContent =
+            "01 / TEST ENVIRONMENT"
+
         get("viewTitle").textContent = "Apartment 07A"
         get("viewSubtitle").textContent = "Interior entrance"
 
         get("hint").textContent = tool === "fist"
-            ? "Click anywhere on the door to knock."
-            : "Drag down to pull. Drag up to push."
+            ? "Hold to build force. Release to knock."
+            : locked
+                ? "Pull or rapidly move the handle up and down."
+                : "Drag to move. Flick and release to slam."
 
         canvas.style.cursor = tool === "hand"
             ? "grab"
@@ -766,9 +443,12 @@ function updateControls() {
     }
 
     if (inspecting) {
-        get("sectionNumber").textContent = "02 / DEVICE INSPECTION"
+        get("sectionNumber").textContent =
+            "02 / DEVICE INSPECTION"
+
         get("viewTitle").textContent = "Sentry"
-        get("viewSubtitle").textContent = "Interior mounting position"
+        get("viewSubtitle").textContent =
+            "Interior mounting position"
 
         get("hint").textContent =
             "Explore the enclosure and magnetic contact."
@@ -777,28 +457,45 @@ function updateControls() {
     }
 
     if (exploring) {
-        get("sectionNumber").textContent = "03 / HARDWARE"
+        get("sectionNumber").textContent =
+            "03 / HARDWARE"
+
         get("viewTitle").textContent = "Exploded assembly"
         get("viewSubtitle").textContent = "Enclosure concept"
 
         get("hint").textContent =
-            "Select a component to inspect it."
+            "Select an individual component."
 
         canvas.style.cursor = "pointer"
     }
 
-    bolt.rotation.z = locked ? Math.PI / 2 : 0
+    if (replaying) {
+        get("sectionNumber").textContent =
+            "04 / INCIDENT REPLAY"
+
+        get("viewTitle").textContent = replay.item.title
+
+        get("viewSubtitle").textContent =
+            "Recorded simulation · " + replay.item.time
+
+        canvas.style.cursor = "default"
+    }
 }
 
-function changeMode(nextMode) {
+function changeMode(next) {
     drag = null
-    target = angle
+    charging = null
+    resistance = 0
 
-    if (nextMode !== "door") {
+    get("powerMeter").hidden = true
+
+    security.endGesture()
+
+    if (next !== "door") {
         speed = 0
     }
 
-    mode = nextMode
+    mode = next
 
     if (mode === "assembly") {
         selectPart("cover")
@@ -821,76 +518,110 @@ get("lock").onclick = () => {
     if (angle > 0.001) return
 
     locked = !locked
+    resistance = 0
+    pullRegistered = false
 
-    log(locked ? "Door locked" : "Door unlocked")
+    security.lockChanged(locked)
     updateControls()
 }
 
 get("inspect").onclick = () => {
-    if (angle > 0.001) return
-
-    changeMode("inspect")
+    if (angle < 0.001) changeMode("inspect")
 }
 
-get("back").onclick = () => {
-    changeMode("door")
-}
+get("explore").onclick = () => changeMode("assembly")
+get("back").onclick = () => changeMode("door")
+get("reassemble").onclick = () => changeMode("inspect")
+get("exitAssembly").onclick = () => changeMode("door")
 
-get("explore").onclick = () => {
-    if (zoom < 0.95) return
-
-    changeMode("assembly")
-}
-
-get("reassemble").onclick = () => {
-    changeMode("inspect")
-}
-
-get("exitAssembly").onclick = () => {
-    changeMode("door")
-}
-
-get("reset").onclick = () => {
-    angle = 0
-    speed = 0
-    target = 0
-    vibration = 0
-    drag = null
-    locked = false
-    previousContact = true
-    tool = "hand"
-
-    get("log").textContent = ""
-
-    clear()
-    changeMode("door")
-}
-
-function move(event) {
+function pointerPosition(event) {
     const rect = canvas.getBoundingClientRect()
 
-    pointer.x = 2 * (event.clientX - rect.left) / rect.width - 1
-    pointer.y = 1 - 2 * (event.clientY - rect.top) / rect.height
+    pointer.x =
+        2 * (event.clientX - rect.left) / rect.width - 1
 
-    if (drag && drag.id === event.pointerId) {
-        const movement = event.clientY - drag.y
-
-        target = THREE.MathUtils.clamp(
-            drag.angle + movement * 4.8 / rect.height,
-            0,
-            1.49
-        )
-
-        if (locked && target > 0.03 && vibration < 0.2) {
-            hit("Locked pull", 3)
-        }
-    }
+    pointer.y =
+        1 - 2 * (event.clientY - rect.top) / rect.height
 }
 
-canvas.addEventListener("pointermove", move)
+canvas.addEventListener("pointermove", event => {
+    pointerPosition(event)
+
+    if (!drag || drag.id !== event.pointerId) return
+
+    const rect = canvas.getBoundingClientRect()
+    const movement = event.clientY - drag.y
+    const displacement = movement / rect.height
+    const delta = event.clientY - previousDragY
+
+    const eventTime = performance.now()
+
+    const elapsed = Math.max(
+        (eventTime - lastPointerTime) / 1000,
+        0.008
+    )
+
+    const pointerSpeed =
+        delta * 4.8 / rect.height / elapsed
+
+    const limitedSpeed = THREE.MathUtils.clamp(
+        pointerSpeed,
+        -7,
+        7
+    )
+
+    lastPointerSpeed += (
+        limitedSpeed - lastPointerSpeed
+    ) * 0.38
+
+    lastPointerTime = eventTime
+    previousDragY = event.clientY
+
+    security.gesture(displacement, locked)
+
+    target = THREE.MathUtils.clamp(
+        drag.angle + displacement * 4.8,
+        0,
+        1.49
+    )
+
+    if (locked) {
+        resistance = THREE.MathUtils.clamp(
+            displacement * 8,
+            -1,
+            1
+        )
+
+        handleMotion = THREE.MathUtils.clamp(
+            delta * 0.009,
+            -0.18,
+            0.18
+        )
+
+        if (Math.abs(delta) > 2) {
+            vibration = Math.max(
+                vibration,
+                Math.min(Math.abs(delta) * 0.2, 8)
+            )
+        }
+
+        if (displacement > 0.065 && !pullRegistered) {
+            pullRegistered = true
+            vibration = Math.max(vibration, 4)
+
+            security.pull()
+        }
+
+        if (displacement < 0.018) {
+            pullRegistered = false
+        }
+    }
+})
 
 canvas.addEventListener("pointerdown", event => {
-    move(event)
+    if (event.button !== 0) return
+
+    pointerPosition(event)
 
     raycaster.setFromCamera(pointer, camera)
 
@@ -901,28 +632,36 @@ canvas.addEventListener("pointerdown", event => {
         )
 
         if (hits.length) {
-            const name = hits[0].object.userData.part
+            const part = hits[0].object.userData.part
 
-            if (name) selectPart(name)
+            if (part) selectPart(part)
         }
 
         return
     }
 
-    if (mode !== "door" || drag || zoom > 0.05) return
+    if (
+        mode !== "door" ||
+        drag ||
+        charging ||
+        zoom > 0.05
+    ) return
 
     const hits = raycaster.intersectObjects(
         [door, magnetGroup],
         true
-    )
+    ).filter(hit => hit.object !== overlay)
 
     if (!hits.length) return
 
-    const object = hits[0].object
+    const hit = hits[0]
+    const object = hit.object
 
     if (
-        (object.parent === sensor || object.parent === magnetGroup)
-        && angle < 0.001
+        (object.parent === sensor ||
+        object.parent === magnetGroup) &&
+        angle < 0.001 &&
+        tool === "hand"
     ) {
         changeMode("inspect")
         return
@@ -930,8 +669,30 @@ canvas.addEventListener("pointerdown", event => {
 
     if (object.parent === magnetGroup) return
 
+    canvas.setPointerCapture(event.pointerId)
+
     if (tool === "fist") {
-        hit("Knock", 5 + Math.abs(pointer.x) * 4)
+        const local = door.worldToLocal(hit.point.clone())
+
+        charging = {
+            start: performance.now(),
+            id: event.pointerId,
+            x: local.x,
+            y: local.y
+        }
+
+        const rect = canvas.getBoundingClientRect()
+        const meter = get("powerMeter")
+
+        meter.style.left = event.clientX - rect.left + "px"
+        meter.style.top = event.clientY - rect.top + "px"
+        meter.style.setProperty("--fill", "0turn")
+        meter.style.setProperty("--size", "0.88")
+        meter.style.setProperty("--intensity", "0.55")
+
+        meter.classList.remove("ready")
+        meter.hidden = false
+
         return
     }
 
@@ -942,184 +703,675 @@ canvas.addEventListener("pointerdown", event => {
     }
 
     target = angle
+    previousDragY = event.clientY
+    pullRegistered = false
 
-    canvas.setPointerCapture(event.pointerId)
+    lastPointerTime = performance.now()
+    lastPointerSpeed = 0
+    releaseVelocity = 0
+    flingActive = false
+
+    security.gesture(0, locked)
+
     canvas.style.cursor = "grabbing"
 })
 
-canvas.addEventListener("lostpointercapture", event => {
+function release(event, canceled = false) {
+    if (charging?.id === event.pointerId) {
+        if (!canceled) {
+            const duration = performance.now() - charging.start
+
+            const strength = THREE.MathUtils.clamp(
+                duration / 1000,
+                0.12,
+                1
+            )
+
+            applyImpact(
+                charging.x,
+                charging.y,
+                strength
+            )
+        }
+
+        charging = null
+        get("powerMeter").hidden = true
+    }
+
     if (drag?.id === event.pointerId) {
+        const recent =
+            performance.now() - lastPointerTime
+
+        releaseVelocity =
+            recent < 110 && !canceled
+                ? lastPointerSpeed
+                : 0
+
+        if (
+            !locked &&
+            !canceled &&
+            Math.abs(releaseVelocity) > 1.55
+        ) {
+            flingActive = true
+
+            speed = THREE.MathUtils.clamp(
+                0.45 * speed + 0.8 * releaseVelocity,
+                -3.8,
+                3.8
+            )
+        }
+
         drag = null
+        resistance = 0
+        handleMotion = 0
+        pullRegistered = false
+
+        security.endGesture()
         updateControls()
+    }
+}
+
+canvas.addEventListener("pointerup", event => release(event))
+
+canvas.addEventListener(
+    "pointercancel",
+    event => release(event, true)
+)
+
+canvas.addEventListener(
+    "lostpointercapture",
+    event => release(event, true)
+)
+
+function updatePower() {
+    if (!charging) return
+
+    const elapsed =
+        performance.now() - charging.start
+
+    const progress = THREE.MathUtils.clamp(
+        elapsed / 1000,
+        0,
+        1
+    )
+
+    const meter = get("powerMeter")
+
+    meter.style.setProperty(
+        "--fill",
+        progress + "turn"
+    )
+
+    meter.style.setProperty(
+        "--size",
+        String(0.88 + 0.12 * progress)
+    )
+
+    meter.style.setProperty(
+        "--intensity",
+        String(0.55 + 0.45 * progress)
+    )
+
+    meter.classList.toggle(
+        "ready",
+        progress >= 1
+    )
+}
+
+const environmentalTests = {
+    footsteps: {
+        name: "Nearby footsteps",
+        amplitude: 0.23,
+        duration: 2.5,
+        frequency: 12
+    },
+
+    neighbor: {
+        name: "Neighboring door impact",
+        amplitude: 1.2,
+        duration: 1.2,
+        frequency: 35
+    },
+
+    hvac: {
+        name: "HVAC vibration",
+        amplitude: 0.07,
+        duration: 4,
+        frequency: 22
+    },
+
+    touch: {
+        name: "Accidental contact",
+        amplitude: 0.52,
+        duration: 0.45,
+        frequency: 18
+    }
+}
+
+document.querySelectorAll("[data-noise]").forEach(button => {
+    button.onclick = () => {
+        if (mode !== "door") return
+
+        noise = {
+            ...environmentalTests[button.dataset.noise],
+            type: button.dataset.noise,
+            start: time
+        }
+
+        get("noiseResult").textContent =
+            noise.name + " · Testing..."
+
+        security.log(noise.name)
     }
 })
 
+function environmentalSignal() {
+    if (!noise) return 0
+
+    const elapsed = time - noise.start
+
+    if (elapsed > noise.duration) {
+        get("noiseResult").textContent =
+            noise.name + " · Simulated interference completed."
+
+        noise = null
+        return 0
+    }
+
+    let envelope = 1
+
+    if (noise.type === "footsteps") {
+        envelope = Math.exp(-14 * (elapsed % 0.5))
+    }
+
+    if (noise.type === "neighbor" || noise.type === "touch") {
+        envelope = Math.exp(-5 * elapsed)
+    }
+
+    return Math.sin(
+        elapsed * Math.PI * 2 * noise.frequency
+    ) * noise.amplitude * envelope
+}
+
+function calculateGap(value) {
+    const hingeSide = sensorX < 0.1
+
+    const edge = hingeSide ? 0.002 : 0.914
+    const frameEdge = hingeSide ? -0.003 : 0.923
+
+    const gap = Math.hypot(
+        frameEdge - edge * Math.cos(value),
+        edge * Math.sin(value)
+    )
+
+    if (hingeSide) {
+        return Math.hypot(
+            0.009,
+            2 * sensorX * Math.sin(value / 2)
+        )
+    }
+
+    return gap
+}
+
+
+const physicalCalibration = await fetch("./calibration.json", {
+    cache: "no-store"
+}).then(response => {
+    if (!response.ok) {
+        throw new Error("Unable to load sensor calibration")
+    }
+
+    return response.json()
+})
+
+const gyroSign = physicalCalibration.gyroSign
+
+const openCalibration =
+    physicalCalibration.classes.Opening
+
+const closeCalibration =
+    physicalCalibration.classes.Closing
+
+const normalVelocity =
+    physicalCalibration.normalPeakGyro
+
+const normalAcceleration =
+    physicalCalibration.normalPeakAccel
+
+const backgroundAccel = THREE.MathUtils.clamp(
+    physicalCalibration.idleAccel / 1.6,
+    0,
+    0.15
+)
+
+const backgroundGyro = THREE.MathUtils.clamp(
+    physicalCalibration.idleGyro / 1.6,
+    0,
+    0.03
+)
+
+let filteredAcceleration = 0
+let filteredVelocity = 0
+let previousTarget = 0
+let gestureVelocity = 0
+let lastImpactTime = -10
+
+function gaussianNoise() {
+    const a = Math.max(Math.random(), 0.000001)
+    const b = Math.random()
+
+    return Math.sqrt(-2 * Math.log(a))
+        * Math.cos(2 * Math.PI * b)
+}
+
 function physics() {
-    time += 0.01
+    const dt = 0.01
+    const maximumAngle = 1.49
+
+    time += dt
+    impactAge += dt
+    knockElapsed += dt
+
+    impactCooldown = Math.max(
+        0,
+        impactCooldown - dt
+    )
 
     const oldSpeed = speed
 
-    if (locked) {
-        speed = 0
-    } else if (drag) {
-        const force = 260 * (target - angle) - 25 * speed
-        speed += force * 0.01
-    } else {
-        speed -= 4 * speed * 0.01
-    }
+    const opening = drag
+        ? target >= angle
+        : speed >= 0
 
-    angle += speed * 0.01
+    const profile = opening
+        ? openCalibration
+        : closeCalibration
 
-    if (
-        angle < 0.001 &&
-        Math.abs(speed) < 0.02 &&
-        (!drag || target === 0)
-    ) {
-        angle = 0
-    }
-
-    if (angle <= 0 || angle >= 1.49) {
-        if (Math.abs(speed) > 0.3) {
-            const message = Math.abs(speed) > 2
-                ? "Slam"
-                : angle <= 0 ? "Door closed" : "Door opened"
-
-            hit(message, Math.abs(speed) * 2)
-        }
-
-        angle = THREE.MathUtils.clamp(angle, 0, 1.49)
-        speed = 0
-    }
-
-    vibration *= 0.89
-
-    const pulse = vibration * Math.sin(time * 143)
-
-    door.rotation.y = -angle
-    slab.position.z = -0.025 + 0.00012 * pulse
-
-    const handleTarget = drag ? -0.22 : 0
-
-    handle.rotation.z += (handleTarget - handle.rotation.z) * 0.18
-
-    const angularAcceleration = (speed - oldSpeed) * 100
-
-    const acceleration = Math.hypot(
-        0.884 * angularAcceleration + pulse,
-        0.884 * speed * speed
+    const normalLimit = THREE.MathUtils.clamp(
+        profile["Peak Gyro"] * 1.18,
+        0.25,
+        1.0
     )
 
-    record(acceleration, speed + pulse * 0.009)
+    const accelerationLimit =
+        THREE.MathUtils.clamp(
+            profile["Peak Accel"] /
+            Math.max(sensorX, 0.5),
+            0.7,
+            3.5
+        )
+
+    const fastDrag =
+        drag &&
+        Math.abs(lastPointerSpeed) > 2.5 &&
+        performance.now() - lastPointerTime < 110
+
+    if (locked) {
+        angle = 0
+        speed = 0
+        flingActive = false
+    } else {
+        if (drag) {
+            const difference = target - angle
+
+            const limit = fastDrag
+                ? 3.6
+                : normalLimit
+
+            const desired = THREE.MathUtils.clamp(
+                difference * 12,
+                -limit,
+                limit
+            )
+
+            const maxAccel = fastDrag
+                ? 14
+                : accelerationLimit
+
+            let change = (desired - speed) * 13
+
+            change = THREE.MathUtils.clamp(
+                change,
+                -maxAccel,
+                maxAccel
+            )
+
+            speed += change * dt
+
+            if (!fastDrag) {
+                const available = speed > 0
+                    ? maximumAngle - angle
+                    : angle
+
+                const brakingLimit = Math.sqrt(
+                    Math.max(
+                        0,
+                        2 * maxAccel * available
+                    )
+                )
+
+                speed = THREE.MathUtils.clamp(
+                    speed,
+                    -brakingLimit,
+                    brakingLimit
+                )
+            }
+        } else if (flingActive) {
+            const friction =
+                0.38 + 0.45 * Math.abs(speed)
+
+            const change = friction * dt
+
+            if (Math.abs(speed) <= change) {
+                speed = 0
+                flingActive = false
+            } else {
+                speed -= Math.sign(speed) * change
+            }
+        } else {
+            speed *= Math.exp(-4.2 * dt)
+
+            if (Math.abs(speed) < 0.006) {
+                speed = 0
+            }
+        }
+
+        angle += speed * dt
+
+        if (
+            !drag &&
+            !flingActive &&
+            angle < 0.025 &&
+            speed <= 0
+        ) {
+            angle *= 0.75
+
+            if (angle < 0.001) {
+                angle = 0
+                speed = 0
+            }
+        }
+
+        if (angle <= 0 || angle >= maximumAngle) {
+            const velocity = Math.abs(speed)
+
+            const slamThreshold =
+                (
+                    physicalCalibration.normalPeakGyro +
+                    physicalCalibration.slamPeakGyro
+                ) / 2
+
+            if (
+                velocity >= slamThreshold &&
+                impactCooldown <= 0
+            ) {
+                impactCooldown = 0.65
+
+                vibration = Math.max(
+                    vibration,
+                    velocity * 1.8
+                )
+
+                impactX = 0.87
+                impactY = 1.05
+                impactAge = 0
+                impactStrength = 0.95
+
+                closureBounce = Math.min(
+                    velocity * 0.0015,
+                    0.005
+                )
+
+                security.slam()
+            } else if (velocity > 0.12) {
+                vibration = Math.max(
+                    vibration,
+                    velocity * 0.35
+                )
+            }
+
+            angle = THREE.MathUtils.clamp(
+                angle,
+                0,
+                maximumAngle
+            )
+
+            if (
+                angle >= maximumAngle &&
+                velocity > 1.1 &&
+                !drag
+            ) {
+                speed = -velocity * 0.09
+            } else {
+                speed = 0
+            }
+
+            flingActive = false
+            releaseVelocity = 0
+        }
+    }
+
+    vibration *= 0.91
+    handleMotion *= 0.86
+    closureBounce *= 0.91
+
+    if (!drag) resistance *= 0.83
+
+    const rattle =
+        vibration * Math.sin(time * 143)
+
+    const knock =
+        knockPulse *
+        Math.exp(-knockElapsed * 18) *
+        Math.sin(
+            knockElapsed *
+            Math.PI * 2 *
+            knockFrequency
+        )
+
+    const pulse = rattle + knock
+
+    const ambient = environmentalSignal()
+
+    const flex = locked
+        ? resistance * 0.002 + rattle * 0.00035
+        : 0
+
+    const rebound =
+        closureBounce * Math.sin(time * 62)
+
+    door.rotation.y =
+        -angle - flex - rebound
+
+    slab.position.z =
+        -0.025 + pulse * 0.00012
+
+    let handleTarget = drag ? 0.23 : 0
+
+    if (locked && drag) {
+        handleTarget =
+            0.1 +
+            Math.abs(resistance) * 0.18 +
+            handleMotion
+    }
+
+    handlePivot.rotation.z +=
+        (handleTarget - handlePivot.rotation.z) * 0.19
+
+    const boltTarget = locked ? Math.PI / 2 : 0
+
+    bolt.rotation.z +=
+        (boltTarget - bolt.rotation.z) * 0.18
+
+    const rawAcceleration =
+        (speed - oldSpeed) / dt
+
+    filteredAcceleration += (
+        rawAcceleration - filteredAcceleration
+    ) * 0.12
+
+    filteredVelocity += (
+        speed - filteredVelocity
+    ) * 0.42
+
+    const tangential =
+        sensorX * filteredAcceleration
+
+    const radial =
+        sensorX * filteredVelocity * filteredVelocity
+
+    const gyroY =
+        gyroSign * filteredVelocity
+
+    const ax =
+        -radial +
+        pulse * 0.18 +
+        ambient * 0.4 +
+        gaussianNoise() * backgroundAccel
+
+    const ay =
+        pulse * 0.07 +
+        ambient * 0.25 +
+        gaussianNoise() * backgroundAccel
+
+    const az =
+        tangential +
+        pulse +
+        ambient +
+        gaussianNoise() * backgroundAccel
+
+    const gx =
+        rattle * 0.008 +
+        knock * 0.045 +
+        gaussianNoise() * backgroundGyro
+
+    const gy =
+        gyroY +
+        rattle * 0.015 +
+        knock * 0.055 +
+        gaussianNoise() * backgroundGyro
+
+    const gz =
+        handleMotion * 0.4 +
+        rattle * 0.005 +
+        knock * 0.018 +
+        gaussianNoise() * backgroundGyro
+
+    security.record({
+        time,
+
+        contact: calculateGap(angle) < 0.022,
+
+        accel_x: ax,
+        accel_y: ay,
+        accel_z: az,
+
+        gyro_x: gx,
+        gyro_y: gy,
+        gyro_z: gz,
+
+        angle,
+        flex,
+        locked,
+
+        handle: handlePivot.rotation.z,
+        bolt: bolt.rotation.z,
+
+        sensorX,
+        sensorY,
+
+        impactX,
+        impactY,
+        impactAge,
+        impactStrength,
+
+        ledColor
+    })
 }
 
 function updateMonitor() {
-    const gap = Math.hypot(
-        0.923 - 0.914 * Math.cos(angle),
-        0.914 * Math.sin(angle)
+    const gap = calculateGap(angle)
+
+    ledColor = security.update(
+        angle,
+        speed,
+        locked,
+        gap
     )
 
-    const closed = gap < 0.02
+    ledMaterial.color.set(ledColor)
 
-    if (previousContact !== closed) {
-        log(closed ? "Contact restored" : "Contact lost")
-        previousContact = closed
-    }
+    assemblyParts.led.children[0].material.color.set(ledColor)
 
-    let color = closed ? 0x68ffc4 : 0x60baff
+    get("lock").disabled =
+        angle > 0.001 || !!drag
 
-    if (vibration > 0.1) {
-        color = 0xff9438
-    }
+    get("inspect").disabled =
+        angle > 0.001 || !!drag
 
-    ledMaterial.color.set(color)
-
-    const ledColor = "#" + ledMaterial.color.getHexString()
-
-    get("deviceLight").style.background = ledColor
-    get("deviceLight").style.boxShadow = "0 0 8px " + ledColor
-
-    get("lock").disabled = angle > 0.001 || !!drag
-    get("inspect").disabled = angle > 0.001 || !!drag
-
-    get("angle").textContent =
-        (angle * 180 / Math.PI).toFixed(1) + "°"
-
-    get("contact").textContent = closed
-        ? "Aligned"
-        : "Separated"
-
-    get("gap").textContent = Math.round(gap * 1000) + " mm"
-
-    let state = closed ? "Closed" : "Open"
-
-    if (Math.abs(speed) > 0.04) {
-        state = speed > 0 ? "Opening" : "Closing"
-    }
-
-    if (locked) state = "Locked"
-    if (vibration > 0.1) state = impact
-
-    get("state").textContent = state
-
-    get("detail").textContent = locked
-        ? "Deadbolt engaged"
-        : "Deadbolt retracted"
+    get("placement").disabled =
+        mode !== "door" || angle > 0.001 || !!drag
 }
 
 const view = new THREE.Vector3()
 const focus = new THREE.Vector3()
 
-const inspectionView = new THREE.Vector3()
-const inspectionFocus = new THREE.Vector3(0.444, 1.76, 0.02)
-
-const assemblyView = new THREE.Vector3()
-const assemblyFocus = new THREE.Vector3(0.434, 1.76, 0.01)
-
-function updateCamera(dt) {
-    const assembling = mode === "assembly"
-
-    const explosionTarget = assembling ? 1 : 0
+function updateCamera(dt, now) {
+    const explosionTarget = mode === "assembly" ? 1 : 0
 
     explosion += (explosionTarget - explosion)
         * (1 - Math.exp(-dt * 5))
 
-    if (explosion < 0.002 && !assembling) {
+    if (explosion < 0.002 && !explosionTarget) {
         explosion = 0
     }
 
     const zoomTarget =
-        mode !== "door" || explosion > 0.01 ? 1 : 0
+        mode === "inspect" ||
+        mode === "assembly" ||
+        explosion > 0.01 ? 1 : 0
 
     zoom += (zoomTarget - zoom)
         * (1 - Math.exp(-dt * 6))
 
-    const xMovement = drag ? 0 : pointer.x * 0.08
-    const yMovement = drag ? 0 : pointer.y * 0.045
-
     view.set(
-        0.52 + xMovement,
-        1.35 + yMovement,
+        0.52 + (drag ? 0 : pointer.x * 0.08),
+        1.35 + (drag ? 0 : pointer.y * 0.045),
         Math.max(3.55, 1.94 / camera.aspect)
     )
 
-    inspectionView.set(
-        0.55,
-        1.806,
+    const centerX = sensorX - 0.46
+    const sign = sensorX < 0.1 ? -1 : 1
+
+    const inspectView = new THREE.Vector3(
+        centerX + sign * 0.125,
+        sensorY + 0.046,
         Math.max(0.34, 0.18 / camera.aspect)
     )
 
-    assemblyView.set(
-        0.48 + pointer.x * 0.022,
-        1.785 + pointer.y * 0.018,
+    const inspectFocus = new THREE.Vector3(
+        centerX + sign * 0.02,
+        sensorY,
+        0.02
+    )
+
+    const explodedView = new THREE.Vector3(
+        centerX + 0.056 + pointer.x * 0.022,
+        sensorY + 0.025 + pointer.y * 0.018,
         Math.max(0.375, 0.43 / camera.aspect)
     )
 
-    view.lerp(inspectionView, zoom)
-    view.lerp(assemblyView, explosion)
+    view.lerp(inspectView, zoom)
+    view.lerp(explodedView, explosion)
 
     focus.set(0, 1.03, 0)
-    focus.lerp(inspectionFocus, zoom)
-    focus.lerp(assemblyFocus, explosion)
+    focus.lerp(inspectFocus, zoom)
+
+    focus.lerp(
+        new THREE.Vector3(centerX + 0.01, sensorY, 0.01),
+        explosion
+    )
 
     camera.position.lerp(
         view,
@@ -1128,15 +1380,11 @@ function updateCamera(dt) {
 
     camera.lookAt(focus)
 
-    get("explore").disabled =
-        zoom < 0.95 || explosion > 0.02
-}
+    get("explore").disabled = zoom < 0.95 || explosion > 0.02
 
-function updateAssembly(now) {
     const visible = explosion > 0.002
 
     assembly.visible = visible
-
     apartment.visible = !visible
 
     assemblyLight.visible = visible
@@ -1149,8 +1397,10 @@ function updateAssembly(now) {
     assembly.rotation.y = -0.32 * eased
     assembly.rotation.x = 0.06 * eased
 
+    assembly.position.x = centerX
+
     assembly.position.y =
-        1.76 + Math.sin(now * 0.0011) * 0.003 * eased
+        sensorY + Math.sin(now * 0.0011) * 0.003 * eased
 
     Object.values(assemblyParts).forEach((part, index) => {
         const { start, end } = part.userData
@@ -1169,6 +1419,224 @@ function updateAssembly(now) {
     })
 }
 
+window.addEventListener("sentry-replay", event => {
+    const item = event.detail
+
+    if (!item.data.length || replay) return
+
+    replay = {
+        item,
+        cursor: 0,
+        paused: false,
+        rate: 0.5,
+
+        saved: {
+            angle,
+            speed,
+            handle: handlePivot.rotation.z,
+            bolt: bolt.rotation.z,
+            sensorX,
+            sensorY
+        }
+    }
+
+    get("securityAlert").hidden = true
+
+    get("armSystem").disabled = true
+    get("placement").disabled = true
+    get("classify").disabled = true
+
+    get("pauseReplay").textContent = "Pause"
+    get("replaySpeed").textContent = "0.5×"
+
+    security.showTab("monitor")
+
+    changeMode("replay")
+})
+
+function updateReplay(dt) {
+    const data = replay.item.data
+
+    if (!replay.paused) {
+        replay.cursor += dt * 100 * replay.rate
+    }
+
+    const index = Math.min(
+        data.length - 1,
+        Math.floor(replay.cursor)
+    )
+
+    const sample = data[index]
+
+    door.rotation.y = -sample.angle - sample.flex
+
+    handlePivot.rotation.z = sample.handle
+    bolt.rotation.z = sample.bolt
+
+    sensor.position.set(sample.sensorX, sample.sensorY, 0)
+
+    magnetGroup.position.set(
+        sample.sensorX < 0.1 ? -0.478 : 0.478,
+        sample.sensorY,
+        0
+    )
+
+    impactX = sample.impactX
+    impactY = sample.impactY
+    impactAge = sample.impactAge
+    impactStrength = sample.impactStrength
+
+    ledMaterial.color.set(sample.ledColor)
+
+    overlayMaterial.uniforms.sensorPosition.value.set(
+        sample.sensorX,
+        sample.sensorY
+    )
+
+    const distance = sample.sensorX < 0.1
+        ? Math.hypot(
+            0.009,
+            2 * sample.sensorX * Math.sin(sample.angle / 2)
+        )
+        : Math.hypot(
+            0.923 - 0.914 * Math.cos(sample.angle),
+            0.914 * Math.sin(sample.angle)
+        )
+
+    get("angle").textContent =
+        (sample.angle * 180 / Math.PI).toFixed(1) + "°"
+
+    get("contact").textContent =
+        distance > 0.028 ? "Separated" : "Aligned"
+
+    get("gap").textContent =
+        Math.round(distance * 1000) + " mm"
+
+    get("state").textContent = "Replay"
+
+    get("detail").textContent = replay.item.title
+
+    get("hint").textContent =
+        (index / 100).toFixed(2) +
+        " s / " +
+        (data.length / 100).toFixed(2) + " s"
+
+    security.plot(data.slice(0, index + 1))
+
+    if (index === data.length - 1) {
+        replay.paused = true
+        get("pauseReplay").textContent = "Restart"
+    }
+}
+
+get("pauseReplay").onclick = () => {
+    if (!replay) return
+
+    if (replay.cursor >= replay.item.data.length - 1) {
+        replay.cursor = 0
+        replay.paused = false
+    } else {
+        replay.paused = !replay.paused
+    }
+
+    get("pauseReplay").textContent =
+        replay.paused ? "Resume" : "Pause"
+}
+
+get("replaySpeed").onclick = () => {
+    if (!replay) return
+
+    replay.rate = replay.rate === 0.5
+        ? 1
+        : replay.rate === 1 ? 0.25 : 0.5
+
+    get("replaySpeed").textContent =
+        replay.rate + "×"
+}
+
+function exitReplay() {
+    if (!replay) return
+
+    const saved = replay.saved
+
+    angle = saved.angle
+    speed = saved.speed
+
+    handlePivot.rotation.z = saved.handle
+    bolt.rotation.z = saved.bolt
+
+    sensor.position.set(saved.sensorX, saved.sensorY, 0)
+
+    magnetGroup.position.set(
+        saved.sensorX < 0.1 ? -0.478 : 0.478,
+        saved.sensorY,
+        0
+    )
+
+    overlayMaterial.uniforms.sensorPosition.value.set(
+        saved.sensorX,
+        saved.sensorY
+    )
+
+    impactAge = 10
+
+    replay = null
+
+    get("classify").disabled = false
+
+    changeMode("door")
+    security.showTab("incidents")
+}
+
+get("stopReplay").onclick = exitReplay
+
+get("reset").onclick = () => {
+    replay = null
+    drag = null
+    charging = null
+
+    angle = 0
+    target = 0
+    speed = 0
+
+    filteredAcceleration = 0
+    filteredVelocity = 0
+
+    releaseVelocity = 0
+    lastPointerSpeed = 0
+    flingActive = false
+    impactCooldown = 0
+
+    knockPulse = 0
+    knockElapsed = 10
+    closureBounce = 0
+    previousTarget = 0
+    gestureVelocity = 0
+    lastImpactTime = -10
+
+    resistance = 0
+    vibration = 0
+    handleMotion = 0
+
+    locked = false
+    pullRegistered = false
+
+    tool = "hand"
+    noise = null
+    impactAge = 10
+
+    get("heatmap").checked = false
+    get("waves").checked = true
+    get("placement").value = "upper"
+
+    mountSensor("upper")
+
+    security.clear()
+    security.showTab("monitor")
+
+    changeMode("door")
+}
+
 let last = performance.now()
 let remaining = 0
 let lastGraph = 0
@@ -1179,21 +1647,28 @@ function animate(now) {
     const dt = Math.min(0.15, (now - last) / 1000)
 
     last = now
-    remaining += dt
 
-    while (remaining >= 0.01) {
-        physics()
-        remaining -= 0.01
+    if (replay) {
+        updateReplay(dt)
+    } else {
+        remaining += dt
+
+        while (remaining >= 0.01) {
+            physics()
+            remaining -= 0.01
+        }
+
+        updateMonitor()
+
+        if (now - lastGraph > 50) {
+            security.plot()
+            lastGraph = now
+        }
     }
 
-    updateCamera(dt)
-    updateAssembly(now)
-    updateMonitor()
-
-    if (now - lastGraph > 50 && mode === "door") {
-        plot()
-        lastGraph = now
-    }
+    updateCamera(dt, now)
+    updateOverlay()
+    updatePower()
 
     renderer.render(scene, camera)
 
@@ -1202,4 +1677,5 @@ function animate(now) {
 
 updateControls()
 selectPart("cover")
+
 requestAnimationFrame(animate)
