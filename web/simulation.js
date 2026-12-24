@@ -793,17 +793,17 @@ const physicalCalibration = await fetch("./calibration.json", {
 
 const gyroSign = physicalCalibration.gyroSign
 
-const normalVelocity = THREE.MathUtils.clamp(
-    physicalCalibration.normalPeakGyro,
-    0.45,
-    3.5
-)
+const openCalibration =
+    physicalCalibration.classes.Opening
 
-const normalAcceleration = THREE.MathUtils.clamp(
-    physicalCalibration.normalPeakAccel,
-    0.5,
-    18
-)
+const closeCalibration =
+    physicalCalibration.classes.Closing
+
+const normalVelocity =
+    physicalCalibration.normalPeakGyro
+
+const normalAcceleration =
+    physicalCalibration.normalPeakAccel
 
 const backgroundAccel = THREE.MathUtils.clamp(
     physicalCalibration.idleAccel / 1.6,
@@ -850,21 +850,43 @@ function physics() {
         Math.min(inputVelocity, 12) - gestureVelocity
     ) * 0.12
 
+    const openingMotion =
+        drag ? target >= angle : speed >= 0
+
+    const motionProfile = openingMotion
+        ? openCalibration
+        : closeCalibration
+
+    const calibratedVelocity = THREE.MathUtils.clamp(
+        motionProfile["Peak Gyro"],
+        0.15,
+        2.5
+    )
+
+    const calibratedAccel = THREE.MathUtils.clamp(
+        motionProfile["Peak Accel"],
+        0.2,
+        8
+    )
+
     const aggressive = (
         drag &&
-        gestureVelocity > normalVelocity * 2.5
+        gestureVelocity > 4.0
     )
 
     const velocityLimit = aggressive
-        ? Math.max(normalVelocity * 2.2, 3.8)
-        : normalVelocity * 1.15
+        ? Math.max(
+            physicalCalibration.slamPeakGyro * 1.4,
+            2.6
+        )
+        : calibratedVelocity * 1.15
 
     const accelerationLimit = aggressive
-        ? 19
+        ? 12
         : THREE.MathUtils.clamp(
-            normalAcceleration / 0.65,
-            1.5,
-            7
+            calibratedAccel / Math.max(sensorX, 0.4),
+            0.6,
+            3.5
         )
 
     if (locked) {
@@ -1048,6 +1070,7 @@ function physics() {
 
     security.record({
         time,
+        contact: calculateGap(angle) < 0.022,
 
         accel_x: accelX,
         accel_y: accelY,

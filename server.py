@@ -1,65 +1,78 @@
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from functools import partial
+
 import json
 import traceback
-
 import joblib
 import pandas as pd
 import numpy as np
 
 from process import process_recording
+from motion import segment_motion, physical_evidence
 
 
 ROOT = Path(__file__).resolve().parent
+
 WEB = ROOT / "web"
+MODELS = ROOT / "models"
 
-MODEL_PATH = ROOT / "models" / "full_sensor_model.joblib"
-CALIBRATION_PATH = WEB / "calibration.json"
+COLUMNS = [
+    "time",
+    "accel_x",
+    "accel_y",
+    "accel_z",
+    "gyro_x",
+    "gyro_y",
+    "gyro_z"
+]
 
-ACCEL = ["accel_x", "accel_y", "accel_z"]
-GYRO = ["gyro_x", "gyro_y", "gyro_z"]
+baseline = joblib.load(
+    MODELS / "full_sensor_model.joblib"
+)
 
-COLUMNS = ["time"] + ACCEL + GYRO
+segmented = joblib.load(
+    MODELS / "segmented_model.joblib"
+)
 
-model = None
-load_error = None
-
-calibration = {}
-
-if CALIBRATION_PATH.exists():
-    calibration = json.loads(
-        CALIBRATION_PATH.read_text(encoding="utf-8")
+config = json.loads(
+    (WEB / "calibration.json").read_text(
+        encoding="utf-8"
     )
+)
 
-try:
-    model = joblib.load(MODEL_PATH)
+gyro_sign = int(config["gyroSign"])
 
-    print()
-    print("Sentry model loaded")
-    print("Features:", model.n_features_in_)
-    print("Classes:", list(model.classes_))
+direction_verified = bool(
+    config["directionVerified"]
+)
 
-except Exception as error:
-    load_error = str(error)
-    print("Model loading error:", error)
+normal_gyro = float(
+    config["normalPeakGyro"]
+)
+
+slam_gyro = float(
+    config["slamPeakGyro"]
+)
+
+impact_velocity = (
+    normal_gyro + slam_gyro
+) / 2
 
 
-def prepare_data(samples):
+def prepare(samples):
     if not isinstance(samples, list):
-        raise ValueError("Invalid sensor data.")
+        raise ValueError("Expected sensor samples.")
 
-    if not 20 <= len(samples) <= 1000:
-        raise ValueError("Expected 20 to 1000 samples.")
+    if not 20 <= len(samples) <= 1200:
+        raise ValueError("Invalid sample count.")
 
     frame = pd.DataFrame(samples)
 
     missing = set(COLUMNS) - set(frame.columns)
 
     if missing:
-        raise ValueError(f"Missing sensor columns: {missing}")
-
-    frame = frame[COLUMNS].copy()
+        raise ValueError(f"Missing columns: {missing}")
 
     for column in COLUMNS:
         frame[column] = pd.to_numeric(
@@ -67,162 +80,51 @@ def prepare_data(samples):
             errors="coerce"
         )
 
-    if not np.isfinite(frame.to_numpy()).all():
-        raise ValueError("Non-finite sensor readings.")
+    if not np.isfinite(
+        frame[COLUMNS].to_numpy(dtype=float)
+    ).all():
+        raise ValueError("Invalid sensor readings.")
 
     frame = frame.sort_values("time")
     frame = frame.drop_duplicates("time")
     frame = frame.reset_index(drop=True)
 
     if len(frame) < 20:
-        raise ValueError("Insufficient unique timestamps.")
+        raise ValueError("Insufficient unique measurements.")
 
     return frame
 
 
-def segment_motion(frame):
-    accel = np.linalg.norm(
-        frame[ACCEL].to_numpy(),
-        axis=1
-    )
-
-    gyro = np.linalg.norm(
-        frame[GYRO].to_numpy(),
-        axis=1
-    )
-
-    idle_accel = calibration.get("idleAccel", 0.025)
-    idle_gyro = calibration.get("idleGyro", 0.003)
-
-    accel_threshold = max(0.18, idle_accel * 4)
-    gyro_threshold = max(0.045, idle_gyro * 5)
-
-    accel_smooth = (
-        pd.Series(accel)
-        .rolling(5, center=True, min_periods=1)
-        .mean()
-        .to_numpy()
-    )
-
-    gyro_smooth = (
-        pd.Series(gyro)
-        .rolling(5, center=True, min_periods=1)
-        .mean()
-        .to_numpy()
-    )
-
-    active = (
-        (accel_smooth > accel_threshold) |
-        (gyro_smooth > gyro_threshold)
-    )
-
-    indices = np.flatnonzero(active)
-
-    if len(indices) < 4:
-        return frame.copy(), "No sustained movement"
-
-    timestamps = frame["time"].to_numpy()
-
-    groups = []
-    start = indices[0]
-    previous = indices[0]
-
-    for index in indices[1:]:
-        gap = timestamps[index] - timestamps[previous]
-
-        if gap > 0.45:
-            groups.append((start, previous))
-            start = index
-
-        previous = index
-
-    groups.append((start, previous))
-
-    valid = [
-        (start, end)
-        for start, end in groups
-        if end - start >= 3
-    ]
-
-    if not valid:
-        return frame.copy(), "Full recording"
-
-    start, end = valid[-1]
-
-    before = timestamps[start] - 0.25
-    after = timestamps[end] + 0.35
-
-    segment = frame[
-        (frame["time"] >= before) &
-        (frame["time"] <= after)
-    ].copy()
-
-    if len(segment) < 20:
-        return frame.copy(), "Full recording"
-
-    segment["time"] -= segment["time"].iloc[0]
-
-    return segment.reset_index(drop=True), "Motion segment"
-
-
-def predict(samples):
-    if model is None:
-        raise ValueError("Model unavailable.")
-
-    frame = prepare_data(samples)
-
-    segment, method = segment_motion(frame)
-
-    features = process_recording(segment)
-
-    if not hasattr(model, "feature_names_in_"):
-        raise ValueError("Model feature names unavailable.")
+def classify(model, frame):
+    features = process_recording(frame)
 
     expected = list(model.feature_names_in_)
 
-    missing = set(expected) - set(features)
-
-    if missing:
-        raise ValueError(
-            f"Missing extracted features: {sorted(missing)}"
-        )
-
     X = pd.DataFrame([features])[expected]
 
-    if not np.isfinite(X.to_numpy(dtype=float)).all():
+    if not np.isfinite(
+        X.to_numpy(dtype=float)
+    ).all():
         raise ValueError("Invalid extracted features.")
 
     probabilities = model.predict_proba(X)[0]
 
-    ranking = np.argsort(probabilities)[::-1]
+    order = np.argsort(probabilities)[::-1]
 
-    best_index = ranking[0]
-    second_index = ranking[1]
+    best = order[0]
+    second = order[1]
 
-    prediction = str(model.classes_[best_index])
+    confidence = float(probabilities[best])
 
-    confidence = float(probabilities[best_index])
     margin = float(
-        probabilities[best_index] -
-        probabilities[second_index]
+        probabilities[best] - probabilities[second]
     )
 
-    uncertain = confidence < 0.50 or margin < 0.15
-
-    duration = float(
-        segment["time"].max() -
-        segment["time"].min()
-    )
-
-    result = {
-        "prediction": prediction,
+    return {
+        "prediction": str(model.classes_[best]),
         "confidence": confidence,
         "margin": margin,
-        "uncertain": uncertain,
-        "samples": len(segment),
-        "originalSamples": len(frame),
-        "duration": duration,
-        "method": method,
+        "uncertain": confidence < 0.50 or margin < 0.15,
 
         "probabilities": {
             str(name): float(value)
@@ -230,68 +132,220 @@ def predict(samples):
                 model.classes_,
                 probabilities
             )
-        },
+        }
+    }
+
+
+def fuse(evidence, result, contact):
+    signed = evidence["signedRotation"]
+    rotation = evidence["absoluteRotation"]
+    consistency = evidence["consistency"]
+
+    peak_gyro = evidence["peakGyro"]
+    peak_accel = evidence["peakAccel"]
+
+    prediction = result["prediction"]
+    uncertain = result["uncertain"]
+
+    direction = signed * gyro_sign
+
+    directional = (
+        direction_verified and
+        abs(signed) >= 12 and
+        consistency >= 0.72
+    )
+
+    impact = (
+        peak_gyro >= impact_velocity and
+        peak_accel >= 1.5
+    )
+
+    if directional:
+        movement = (
+            "Opening" if direction > 0 else "Closing"
+        )
+
+        expected_contact = movement == "Closing"
+
+        if (
+            contact is not None and
+            contact != expected_contact
+        ):
+            return {
+                "decision": "Movement detected",
+                "source": "Conflicting sensor evidence",
+                "reason": (
+                    "Rotation direction and final magnetic "
+                    "contact do not confirm a complete transition."
+                )
+            }
+
+        if impact:
+            return {
+                "decision": "Slamming",
+                "source": "Motion and impact thresholds",
+                "reason": (
+                    "High angular velocity and acceleration "
+                    "occurred during sustained rotation."
+                )
+            }
+
+        return {
+            "decision": movement,
+            "source": (
+                "Gyroscope and magnetic contact"
+                if contact is not None
+                else "Directional gyroscope evidence"
+            ),
+            "reason": (
+                f"{abs(signed):.1f} degrees of net rotation "
+                f"with {consistency:.0%} directional consistency."
+            )
+        }
+
+    if (
+        rotation < 2 and
+        peak_accel < 0.18 and
+        peak_gyro < 0.04
+    ):
+        return {
+            "decision": "Idle",
+            "source": "Stationary sensor measurements",
+            "reason": "No significant movement detected."
+        }
+
+    if not uncertain:
+        return {
+            "decision": prediction,
+            "source": "Random Forest",
+            "reason": (
+                "The experimental model produced a sufficiently "
+                "separated leading classification."
+            )
+        }
+
+    return {
+        "decision": "Uncertain",
+        "source": "Insufficient evidence",
+        "reason": (
+            "Neither the motion evidence nor the model "
+            "supports a reliable classification."
+        )
+    }
+
+
+def predict(samples):
+    frame = prepare(samples)
+
+    contact = None
+
+    if "contact" in frame.columns:
+        value = frame["contact"].iloc[-1]
+
+        if isinstance(value, (bool, np.bool_)):
+            contact = bool(value)
+
+    raw = frame[COLUMNS].copy()
+
+    trimmed, method = segment_motion(raw)
+
+    original = classify(baseline, raw)
+    experimental = classify(segmented, trimmed)
+
+    evidence = physical_evidence(trimmed)
+
+    decision = fuse(
+        evidence,
+        experimental,
+        contact
+    )
+
+    features = process_recording(trimmed)
+
+    output = {
+        **experimental,
+
+        "baseline": original,
+        "experimental": experimental,
+        "fusion": decision,
+        "evidence": evidence,
+
+        "samples": len(trimmed),
+        "originalSamples": len(raw),
+
+        "duration": evidence["duration"],
+        "method": method,
 
         "measurements": {
-            "peakAccel": float(features["Peak Accel"]),
-            "meanAccel": float(features["Mean Accel"]),
-            "peakGyro": float(features["Peak Gyro"]),
-            "totalRotation": float(features["Total Rotation"]),
-            "gyroYMean": float(features["gyro_y_mean"])
+            "peakAccel": evidence["peakAccel"],
+            "peakGyro": evidence["peakGyro"],
+            "totalRotation": float(
+                features["Total Rotation"]
+            ),
+            "gyroYMean": evidence["meanGyroY"]
         }
     }
 
     print()
-    print("-" * 45)
-    print("Prediction:", prediction)
-    print(f"Model score: {confidence:.1%}")
-    print(f"Margin: {margin:.1%}")
-    print("Uncertain:", uncertain)
-    print("Samples used:", len(segment))
-    print(f"Duration: {duration:.2f} s")
+    print("=" * 48)
+    print("SENTRY INFERENCE")
+    print("=" * 48)
 
-    for key, value in result["measurements"].items():
-        print(f"{key}: {value:.4f}")
+    print(
+        "Original:",
+        original["prediction"],
+        f"{original['confidence']:.1%}"
+    )
 
-    return result
+    print(
+        "Segmented:",
+        experimental["prediction"],
+        f"{experimental['confidence']:.1%}"
+    )
+
+    print("Fusion:", decision["decision"])
+    print("Source:", decision["source"])
+
+    print(
+        "Signed rotation:",
+        round(evidence["signedRotation"], 2)
+    )
+
+    print(
+        "Directional consistency:",
+        f"{evidence['consistency']:.1%}"
+    )
+
+    print("Samples:", len(trimmed))
+
+    return output
 
 
-class SentryHandler(SimpleHTTPRequestHandler):
+class Handler(SimpleHTTPRequestHandler):
 
     def send_json(self, payload, status=200):
-        output = json.dumps(
+        content = json.dumps(
             payload,
             allow_nan=False
         ).encode("utf-8")
 
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(output)))
+        self.send_header("Content-Length", str(len(content)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
 
-        self.wfile.write(output)
+        self.wfile.write(content)
 
     def do_GET(self):
         if self.path == "/api/status":
             self.send_json({
-                "ready": model is not None,
-
-                "calibrated": bool(calibration),
-
-                "directionVerified": calibration.get(
-                    "directionVerified",
-                    False
-                ),
-
-                "message": (
-                    f"Random Forest connected · "
-                    f"{model.n_features_in_} features"
-                    if model is not None
-                    else load_error or "Model unavailable"
-                )
+                "ready": True,
+                "models": 2,
+                "features": int(segmented.n_features_in_),
+                "directionVerified": direction_verified,
+                "message": "Two Random Forest models connected"
             })
-
             return
 
         super().do_GET()
@@ -309,18 +363,15 @@ class SentryHandler(SimpleHTTPRequestHandler):
                 self.headers.get("Content-Length", "0")
             )
 
-            if not 0 < length <= 1_000_000:
-                self.send_json(
-                    {"error": "Invalid request size."},
-                    413
-                )
-                return
+            if not 0 < length <= 1_500_000:
+                raise ValueError("Invalid request size.")
 
-            raw = self.rfile.read(length)
-            payload = json.loads(raw)
+            payload = json.loads(
+                self.rfile.read(length)
+            )
 
             if not isinstance(payload, dict):
-                raise ValueError("Invalid request body.")
+                raise ValueError("Invalid request.")
 
             result = predict(payload.get("samples"))
 
@@ -336,13 +387,13 @@ class SentryHandler(SimpleHTTPRequestHandler):
             traceback.print_exc()
 
             self.send_json({
-                "error": "Prediction failed. Check terminal."
+                "error": "Inference failed. Check terminal."
             }, 500)
 
 
 if __name__ == "__main__":
     handler = partial(
-        SentryHandler,
+        Handler,
         directory=str(WEB)
     )
 
@@ -352,9 +403,10 @@ if __name__ == "__main__":
     )
 
     print()
-    print("SENTRY SIMULATION")
-    print("Physical calibration:", bool(calibration))
-    print("Automatic segmentation enabled")
+    print("SENTRY")
+    print("Original model loaded")
+    print("Segmented model loaded")
+    print("Sensor fusion enabled")
     print("http://localhost:8000")
     print()
 

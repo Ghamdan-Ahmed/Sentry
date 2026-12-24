@@ -1,6 +1,7 @@
 const get = id => document.getElementById(id)
 
 const samples = []
+const inferenceSamples = []
 const incidents = []
 const activity = []
 
@@ -86,6 +87,12 @@ document.querySelectorAll("[data-tab]").forEach(button => {
 })
 
 function record(sample) {
+    inferenceSamples.push(sample)
+
+    if (inferenceSamples.length > 900) {
+        inferenceSamples.shift()
+    }
+
     samples.push(sample)
 
     while (samples.length > 500) {
@@ -682,6 +689,16 @@ function update(angle, speed, isLocked, gap) {
 
         lastMotion = now
     } else {
+        if (previousMotion !== "") {
+            clearTimeout(modelTimer)
+
+            modelTimer = setTimeout(() => {
+                if (modelConnected && !analyzing) {
+                    classify()
+                }
+            }, 650)
+        }
+
         previousMotion = ""
     }
 
@@ -771,11 +788,80 @@ async function checkModel() {
 }
 
 
+
+const fusionPanel = document.createElement("div")
+
+fusionPanel.className = "block"
+
+fusionPanel.innerHTML = `
+    <small>SENSOR FUSION</small>
+
+    <h3 id="fusionDecision">
+        Awaiting movement
+    </h3>
+
+    <p id="fusionReason">
+        Combining rotation, contact and model evidence.
+    </p>
+
+    <div class="readings">
+
+        <div>
+            Decision source
+            <strong id="fusionSource">--</strong>
+        </div>
+
+        <div>
+            Net rotation
+            <strong id="signedRotation">--</strong>
+        </div>
+
+        <div>
+            Direction consistency
+            <strong id="consistency">--</strong>
+        </div>
+
+    </div>
+`
+
+get("modelState").parentElement.before(fusionPanel)
+
+const modelComparison = document.createElement("div")
+
+modelComparison.className = "block"
+
+modelComparison.innerHTML = `
+    <small>MODEL COMPARISON</small>
+
+    <div class="readings">
+
+        <div>
+            Original model
+            <strong id="baselineResult">--</strong>
+        </div>
+
+        <div>
+            Segmented model
+            <strong id="segmentedResult">--</strong>
+        </div>
+
+    </div>
+
+    <p>
+        Raw model predictions are displayed separately
+        from the sensor fusion decision.
+    </p>
+`
+
+get("modelState").parentElement.after(modelComparison)
+
+get("classify").textContent = "Analyze recent motion"
+
 async function classify() {
     if (
         analyzing ||
         !modelConnected ||
-        samples.length < 20
+        inferenceSamples.length < 20
     ) return
 
     analyzing = true
@@ -783,17 +869,20 @@ async function classify() {
     const generation = modelGeneration
 
     get("modelState").textContent = "Analyzing..."
-    get("modelState").style.color = "#e9e9e9"
 
     try {
-        const measurements = samples.map(sample => ({
+        const measurements = inferenceSamples.map(sample => ({
             time: sample.time,
+
             accel_x: sample.accel_x,
             accel_y: sample.accel_y,
             accel_z: sample.accel_z,
+
             gyro_x: sample.gyro_x,
             gyro_y: sample.gyro_y,
-            gyro_z: sample.gyro_z
+            gyro_z: sample.gyro_z,
+
+            contact: sample.contact
         }))
 
         const response = await fetch("/api/predict", {
@@ -816,42 +905,73 @@ async function classify() {
 
         if (generation !== modelGeneration) return
 
-        const score = (data.confidence * 100).toFixed(1)
+        const original = data.baseline
+        const experimental = data.experimental
 
-        const predictionTime = new Date()
-            .toLocaleTimeString("en-GB")
+        const fusion = data.fusion
+        const evidence = data.evidence
 
-        get("modelState").textContent = data.uncertain
-            ? "Prediction uncertain"
-            : data.prediction
+        const predictionTime =
+            new Date().toLocaleTimeString("en-GB")
 
-        get("modelState").style.color = data.uncertain
-            ? "#e7a15c"
-            : "#82dbb3"
+        get("fusionDecision").textContent =
+            fusion.decision
+
+        get("fusionDecision").style.color =
+            fusion.decision === "Uncertain"
+                ? "#e7a15c"
+                : "#82dbb3"
+
+        get("fusionSource").textContent =
+            fusion.source
+
+        get("fusionSource").style.maxWidth = "150px"
+        get("fusionSource").style.textAlign = "right"
+
+        get("fusionReason").textContent =
+            fusion.reason
+
+        get("signedRotation").textContent =
+            evidence.signedRotation.toFixed(1) + "\u00B0"
+
+        get("consistency").textContent =
+            (evidence.consistency * 100).toFixed(1) + "%"
+
+        get("baselineResult").textContent =
+            original.prediction + " " +
+            (original.confidence * 100).toFixed(1) + "%"
+
+        get("segmentedResult").textContent =
+            experimental.prediction + " " +
+            (experimental.confidence * 100).toFixed(1) + "%"
+
+        get("modelState").textContent =
+            experimental.uncertain
+                ? "Prediction uncertain"
+                : experimental.prediction
+
+        get("modelState").style.color =
+            experimental.uncertain
+                ? "#e7a15c"
+                : "#82dbb3"
 
         get("modelDescription").textContent =
-            "Last prediction ? " + predictionTime +
-            " ? " + data.duration.toFixed(2) + " s ? " +
-            data.samples + " samples"
+            "Segmented model \u00B7 " +
+            predictionTime +
+            " \u00B7 " +
+            data.duration.toFixed(2) +
+            " s \u00B7 " +
+            data.samples +
+            " samples"
 
         const list = get("probabilities")
 
         list.replaceChildren()
 
-        const summary = document.createElement("p")
-
-        summary.textContent = data.uncertain
-            ? "Leading class: " + data.prediction +
-              " (" + score + "%). Insufficient separation between classes."
-            : "Highest model score: " + score + "%"
-
-        list.appendChild(summary)
-
-        Object.entries(data.probabilities)
+        Object.entries(experimental.probabilities)
             .sort((a, b) => b[1] - a[1])
             .forEach(([name, probability]) => {
                 const row = document.createElement("div")
-
                 row.className = "probability"
 
                 const label = document.createElement("div")
@@ -869,20 +989,17 @@ async function classify() {
                 bar.className = "bar"
 
                 const fill = document.createElement("i")
-
-                fill.style.width =
-                    probability * 100 + "%"
+                fill.style.width = probability * 100 + "%"
 
                 if (
-                    name === data.prediction &&
-                    !data.uncertain
+                    name === experimental.prediction &&
+                    !experimental.uncertain
                 ) {
                     fill.style.background = "#82dbb3"
                 }
 
                 label.append(text, value)
                 bar.appendChild(fill)
-
                 row.append(label, bar)
                 list.appendChild(row)
             })
@@ -897,13 +1014,13 @@ async function classify() {
         diagnostics.textContent =
             "\n" + data.method +
             "\nPeak acceleration  " +
-            data.measurements.peakAccel.toFixed(2) + " m/s?" +
+            evidence.peakAccel.toFixed(2) + " m/s\u00B2" +
             "\nPeak rotation      " +
-            data.measurements.peakGyro.toFixed(2) + " rad/s" +
+            evidence.peakGyro.toFixed(2) + " rad/s" +
             "\nTotal rotation     " +
-            data.measurements.totalRotation.toFixed(1) + "?" +
+            data.measurements.totalRotation.toFixed(1) + "\u00B0" +
             "\nMean gyro Y        " +
-            data.measurements.gyroYMean.toFixed(3) + " rad/s"
+            evidence.meanGyroY.toFixed(3) + " rad/s"
 
         list.appendChild(diagnostics)
 
@@ -918,10 +1035,12 @@ async function classify() {
     }
 }
 
+
 get("classify").onclick = classify
 
 function clear() {
     samples.length = 0
+    inferenceSamples.length = 0
     incidents.length = 0
     activity.length = 0
 
@@ -950,6 +1069,16 @@ function clear() {
 
     get("securityAlert").hidden = true
     get("probabilities").replaceChildren()
+
+    get("fusionDecision").textContent = "Awaiting movement"
+    get("fusionSource").textContent = "--"
+    get("signedRotation").textContent = "--"
+    get("consistency").textContent = "--"
+    get("baselineResult").textContent = "--"
+    get("segmentedResult").textContent = "--"
+
+    get("fusionReason").textContent =
+        "Combining rotation, contact and model evidence."
     get("noiseResult").textContent = "Simulated interference tests."
 
     securityPanel()
