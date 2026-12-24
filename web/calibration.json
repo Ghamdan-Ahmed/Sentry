@@ -1,0 +1,73 @@
+{
+    "gyroSign": -1,
+    "directionVerified": true,
+    "normalPeakGyro": 0.41562630292002356,
+    "normalPeakAccel": 1.0601284611946875,
+    "normalDuration": 8.059910120000001,
+    "normalRotation": 61.60287366305815,
+    "slamPeakGyro": 1.8150069499025352,
+    "idleAccel": 0.05557050274025538,
+    "idleGyro": 0.0020383191949526914,
+    "classes": {
+        "Closing": {
+            "Peak Accel": 1.1918184667261666,
+            "Mean Accel": 0.11488167495854439,
+            "Std Accel": 0.08749424750266023,
+            "Peak Gyro": 0.5200587070361353,
+            "Mean Gyro": 0.12458330718174047,
+            "Total Rotation": 64.83529647610044,
+            "Duration": 7.3869621664945,
+            "gyro_y_mean": 0.1196107783021945
+        },
+        "Idle": {
+            "Peak Accel": 0.06864323371878311,
+            "Mean Accel": 0.05557050274025538,
+            "Std Accel": 0.00411453544699592,
+            "Peak Gyro": 0.005314238606159702,
+            "Mean Gyro": 0.0020383191949526914,
+            "Total Rotation": 0.5828437679596966,
+            "Duration": 4.987064670000002,
+            "gyro_y_mean": 1.7354953697361287e-05
+        },
+        "Knocking": {
+            "Peak Accel": 1.8463114043976196,
+            "Mean Accel": 0.20325349525267708,
+            "Std Accel": 0.25836349833321615,
+            "Peak Gyro": 0.23363379417824737,
+            "Mean Gyro": 0.023805011118165943,
+            "Total Rotation": 5.216779156433293,
+            "Duration": 3.93791271,
+            "gyro_y_mean": 8.902020097687974e-05
+        },
+        "Opening": {
+            "Peak Accel": 0.8235278169206004,
+            "Mean Accel": 0.09369120557305477,
+            "Std Accel": 0.06422124814618517,
+            "Peak Gyro": 0.30252974491399565,
+            "Mean Gyro": 0.09110365188376862,
+            "Total Rotation": 47.44545445528352,
+            "Duration": 8.539011875319,
+            "gyro_y_mean": -0.08728722313277637
+        },
+        "Shaking": {
+            "Peak Accel": 4.675211145018308,
+            "Mean Accel": 0.410825684420635,
+            "Std Accel": 0.5962409450237866,
+            "Peak Gyro": 0.43328931527122744,
+            "Mean Gyro": 0.04313291153575388,
+            "Total Rotation": 20.532393031856905,
+            "Duration": 7.546761975,
+            "gyro_y_mean": 3.7199900369201464e-05
+        },
+        "Slamming": {
+            "Peak Accel": 2.2594837984486533,
+            "Mean Accel": 0.42846873738520663,
+            "Std Accel": 0.525697823017375,
+            "Peak Gyro": 1.8150069499025352,
+            "Mean Gyro": 0.3291007594212331,
+            "Total Rotation": 74.7540135560451,
+            "Duration": 3.561247999999999,
+            "gyro_y_mean": -0.013256147935494803
+        }
+    }
+}
