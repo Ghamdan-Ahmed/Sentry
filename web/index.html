@@ -1,10 +1,14 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sentry | Simulator</title>
+
+    <title>Sentry | Interactive Simulation</title>
+
     <link rel="stylesheet" href="style.css">
+    <link rel="icon" href="data:,">
 
     <script type="importmap">
     {
@@ -15,30 +19,254 @@
     }
     </script>
 </head>
+
 <body>
+
     <header>
         <div class="brand">
-            <div class="logo"></div>
+            <div class="logo">
+                <span></span>
+            </div>
             SENTRY
         </div>
-        <div class="status">
-            <span></span> SIMULATION
+
+        <div class="session">
+            <span class="status-dot"></span>
+            INTERACTIVE SIMULATION
         </div>
+
+        <button id="reset">Reset simulation</button>
     </header>
 
-    <main id="scene"></main>
+    <main>
 
-    <div class="info">
-        <div class="label">01 / INTERACTIVE MODEL</div>
-        <h1>Door Assembly</h1>
-        <p>Drag to rotate · Scroll to zoom</p>
-    </div>
+        <section class="viewer">
 
-    <div class="controls">
-        <button id="toggle">Open door</button>
-        <button id="reset">Reset view</button>
-    </div>
+            <div id="scene"></div>
+
+            <div class="location">
+                <span id="sectionNumber">
+                    01 / TEST ENVIRONMENT
+                </span>
+
+                <h1 id="viewTitle">Apartment 07A</h1>
+
+                <p id="viewSubtitle">Interior entrance</p>
+            </div>
+
+            <div id="hint">
+                Drag down to pull. Drag up to push.
+            </div>
+
+            <div class="controls" id="normalControls">
+                <button id="hand" class="selected">Grab</button>
+                <button id="fist">Knock</button>
+                <button id="lock">Lock door</button>
+                <button id="inspect">Inspect device</button>
+            </div>
+
+            <div class="controls" id="inspectControls" hidden>
+                <button id="back">Back to door</button>
+                <button id="explore" class="selected">
+                    Explore assembly
+                </button>
+            </div>
+
+            <div class="controls" id="assemblyControls" hidden>
+                <button id="reassemble">Reassemble</button>
+                <button id="exitAssembly">Back to door</button>
+            </div>
+
+        </section>
+
+        <aside>
+
+            <div class="panel-heading">
+                <span>DEVICE MONITOR</span>
+                <span class="live">SIMULATED</span>
+            </div>
+
+            <div class="device">
+
+                <div class="device-icon">
+                    <span id="deviceLight"></span>
+                </div>
+
+                <div>
+                    <h2>Sentry</h2>
+                    <p>Door-mounted sensor</p>
+                </div>
+
+            </div>
+
+            <div id="monitor">
+
+                <div class="event">
+
+                    <span>CURRENT STATE</span>
+
+                    <h2 id="state">Closed</h2>
+
+                    <p id="detail">Deadbolt retracted</p>
+
+                </div>
+
+                <div class="readings">
+
+                    <div>
+                        Door angle
+                        <strong id="angle">0.0°</strong>
+                    </div>
+
+                    <div>
+                        Magnetic contact
+                        <strong id="contact">Aligned</strong>
+                    </div>
+
+                    <div>
+                        Sensor separation
+                        <strong id="gap">9 mm</strong>
+                    </div>
+
+                </div>
+
+                <div class="graph">
+
+                    <div class="graph-heading">
+                        <span>Accelerometer</span>
+                        <span>m/s²</span>
+                    </div>
+
+                    <canvas id="acc"></canvas>
+
+                </div>
+
+                <div class="graph">
+
+                    <div class="graph-heading">
+                        <span>Gyroscope</span>
+                        <span>rad/s</span>
+                    </div>
+
+                    <canvas id="gyro"></canvas>
+
+                </div>
+
+                <div class="activity">
+
+                    <span>ACTIVITY LOG</span>
+
+                    <p id="log"></p>
+
+                </div>
+
+            </div>
+
+            <div id="inspectionPanel" hidden>
+
+                <div class="event">
+
+                    <span>DEVICE INSPECTION</span>
+
+                    <h2>Assembly</h2>
+
+                    <p>
+                        The main enclosure is mounted to the interior
+                        surface of the door. The magnetic contact
+                        remains attached to the frame.
+                    </p>
+
+                </div>
+
+                <div class="readings">
+
+                    <div>
+                        Mounting position
+                        <strong>Interior</strong>
+                    </div>
+
+                    <div>
+                        Contact type
+                        <strong>Magnetic</strong>
+                    </div>
+
+                    <div>
+                        Motion sensing
+                        <strong>6-axis IMU</strong>
+                    </div>
+
+                </div>
+
+                <div class="component-info">
+
+                    <span>DESIGN OVERVIEW</span>
+
+                    <p>
+                        The proposed device combines acceleration,
+                        angular velocity and magnetic contact sensing
+                        to monitor door activity.
+                    </p>
+
+                </div>
+
+            </div>
+
+            <div id="hardwarePanel" hidden>
+
+                <div class="event">
+
+                    <span>EXPLODED VIEW</span>
+
+                    <h2 id="partName">Enclosure</h2>
+
+                    <p id="partDescription">
+                        Select an individual component to explore
+                        its purpose.
+                    </p>
+
+                </div>
+
+                <div class="parts">
+
+                    <span>COMPONENTS</span>
+
+                    <button data-part="cover">
+                        <small>01</small> Front enclosure
+                    </button>
+
+                    <button data-part="led">
+                        <small>02</small> Status indicator
+                    </button>
+
+                    <button data-part="plate">
+                        <small>03</small> Mounting plate
+                    </button>
+
+                    <button data-part="magnet">
+                        <small>04</small> Magnetic contact
+                    </button>
+
+                </div>
+
+                <div class="component-info">
+
+                    <span>DESIGN STAGE</span>
+
+                    <p>
+                        Conceptual enclosure assembly.
+                        Internal electronics are not yet modeled.
+                    </p>
+
+                </div>
+
+            </div>
+
+        </aside>
+
+    </main>
 
     <script type="module" src="simulation.js"></script>
+
 </body>
+
 </html>
