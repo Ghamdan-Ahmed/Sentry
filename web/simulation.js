@@ -31,6 +31,15 @@ let handleMotion = 0
 
 let pullRegistered = false
 let previousDragY = 0
+let releaseVelocity = 0
+let lastPointerTime = 0
+let lastPointerSpeed = 0
+let flingActive = false
+let impactCooldown = 0
+let knockPulse = 0
+let knockElapsed = 10
+let knockFrequency = 28
+let closureBounce = 0
 
 let time = 0
 let zoom = 0
@@ -169,34 +178,66 @@ const overlayMaterial = new THREE.ShaderMaterial({
             );
 
             float alpha =
-                showHeat * (0.20 + contours * 0.13);
+                showHeat * (0.14 + contours * 0.065);
 
             float d = distance(point, impactPosition);
 
-            float wave = 0.0;
+            float age = waveAge;
+            float radius = age * 3.8;
 
-            for (int i = 0; i < 3; i++) {
-                float radius = waveAge * 2.4 - float(i) * 0.105;
+            float width = 0.012 + d * 0.016;
 
-                if (radius > 0.0) {
-                    float delta = abs(d - radius);
-
-                    wave += exp(-delta * 75.0)
-                        * exp(-waveAge * 3.0);
-                }
-            }
-
-            wave *= showWaves * strength;
-
-            vec3 outputColor = mix(
-                heat,
-                vec3(1.0, 0.76, 0.45),
-                clamp(wave * 3.0, 0.0, 1.0)
+            float front = exp(
+                -abs(d - radius) / width
             );
 
+            float tail = exp(
+                -abs(d - radius + 0.085) /
+                (width * 1.4)
+            );
+
+            float energy =
+                showWaves * sqrt(max(strength, 0.0));
+
+            float ripple =
+                energy *
+                (front + 0.32 * tail) *
+                exp(-1.45 * d);
+
+            float hit =
+                energy *
+                exp(-26.0 * d - 12.0 * age);
+
+            float path = distance(
+                sensorPosition,
+                impactPosition
+            );
+
+            float lag = age - path / 3.8;
+
+            float glow =
+                energy *
+                exp(-0.72 * path - 12.0 * dist) *
+                smoothstep(-0.02, 0.03, lag) *
+                exp(-7.0 * max(lag, 0.0));
+
+            float amber =
+                0.52 * ripple + 0.64 * hit;
+
+            float mint = 0.92 * glow;
+
+            float opacity =
+                alpha + amber + mint;
+
+            vec3 tint = (
+                heat * alpha +
+                vec3(1.0, 0.74, 0.46) * amber +
+                vec3(0.43, 1.0, 0.79) * mint
+            ) / max(opacity, 0.0001);
+
             gl_FragColor = vec4(
-                outputColor,
-                clamp(alpha + wave, 0.0, 0.85)
+                tint,
+                min(opacity, 0.72)
             );
         }
     `
@@ -212,8 +253,9 @@ overlay.renderOrder = 3
 
 door.add(overlay)
 
-const fistCursor =
-    'url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2736%27 height=%2736%27%3E%3Cpath fill=%27%23e3b38a%27 stroke=%27%23282625%27 stroke-width=%272%27 stroke-linejoin=%27round%27 d=%27M5 21V10Q8 4 12 9Q15 2 19 8Q23 4 26 10Q32 7 32 15V23L27 31H11ZM12 9V16M19 8V16M26 10V16M6 21Q7 15 19 18L20 22L13 24%27/%3E%3C/svg%3E") 18 15, crosshair'
+// SENTRY_IMPACT_V2
+
+const fistCursor = "crosshair"
 
 function sensitivity(x, y) {
     const distance = Math.hypot(
@@ -227,15 +269,36 @@ function sensitivity(x, y) {
 function applyImpact(x, y, strength) {
     impactX = x
     impactY = y
+
     impactStrength = strength
     impactAge = 0
 
     const response = sensitivity(x, y)
 
-    vibration = Math.max(
-        vibration,
-        (3 + strength * 19) * response
+    const reference =
+        physicalCalibration.classes.Knocking["Peak Accel"]
+
+    const force = THREE.MathUtils.clamp(
+        strength,
+        0.12,
+        1
     )
+
+    const forceCurve =
+        0.72 + 2.65 * Math.pow(force, 1.65)
+
+    const transmission =
+        0.72 + response * 0.48
+
+    knockPulse =
+        reference *
+        forceCurve *
+        transmission
+
+    knockElapsed = 0
+
+    knockFrequency =
+        24 + Math.random() * 6
 
     security.knock(strength)
 }
@@ -369,10 +432,10 @@ function updateControls() {
         get("viewSubtitle").textContent = "Interior entrance"
 
         get("hint").textContent = tool === "fist"
-            ? "Hold to increase impact strength. Release to knock."
+            ? "Hold to build force. Release to knock."
             : locked
                 ? "Pull or rapidly move the handle up and down."
-                : "Drag down to pull. Drag up to push."
+                : "Drag to move. Flick and release to slam."
 
         canvas.style.cursor = tool === "hand"
             ? "grab"
@@ -491,6 +554,27 @@ canvas.addEventListener("pointermove", event => {
     const displacement = movement / rect.height
     const delta = event.clientY - previousDragY
 
+    const eventTime = performance.now()
+
+    const elapsed = Math.max(
+        (eventTime - lastPointerTime) / 1000,
+        0.008
+    )
+
+    const pointerSpeed =
+        delta * 4.8 / rect.height / elapsed
+
+    const limitedSpeed = THREE.MathUtils.clamp(
+        pointerSpeed,
+        -7,
+        7
+    )
+
+    lastPointerSpeed += (
+        limitedSpeed - lastPointerSpeed
+    ) * 0.38
+
+    lastPointerTime = eventTime
     previousDragY = event.clientY
 
     security.gesture(displacement, locked)
@@ -602,6 +686,11 @@ canvas.addEventListener("pointerdown", event => {
 
         meter.style.left = event.clientX - rect.left + "px"
         meter.style.top = event.clientY - rect.top + "px"
+        meter.style.setProperty("--fill", "0turn")
+        meter.style.setProperty("--size", "0.88")
+        meter.style.setProperty("--intensity", "0.55")
+
+        meter.classList.remove("ready")
         meter.hidden = false
 
         return
@@ -616,6 +705,11 @@ canvas.addEventListener("pointerdown", event => {
     target = angle
     previousDragY = event.clientY
     pullRegistered = false
+
+    lastPointerTime = performance.now()
+    lastPointerSpeed = 0
+    releaseVelocity = 0
+    flingActive = false
 
     security.gesture(0, locked)
 
@@ -645,6 +739,28 @@ function release(event, canceled = false) {
     }
 
     if (drag?.id === event.pointerId) {
+        const recent =
+            performance.now() - lastPointerTime
+
+        releaseVelocity =
+            recent < 110 && !canceled
+                ? lastPointerSpeed
+                : 0
+
+        if (
+            !locked &&
+            !canceled &&
+            Math.abs(releaseVelocity) > 1.55
+        ) {
+            flingActive = true
+
+            speed = THREE.MathUtils.clamp(
+                0.45 * speed + 0.8 * releaseVelocity,
+                -3.8,
+                3.8
+            )
+        }
+
         drag = null
         resistance = 0
         handleMotion = 0
@@ -670,18 +786,36 @@ canvas.addEventListener(
 function updatePower() {
     if (!charging) return
 
-    const strength = THREE.MathUtils.clamp(
-        (performance.now() - charging.start) / 1000,
-        0.12,
+    const elapsed =
+        performance.now() - charging.start
+
+    const progress = THREE.MathUtils.clamp(
+        elapsed / 1000,
+        0,
         1
     )
 
-    const percent = Math.round(strength * 100)
+    const meter = get("powerMeter")
 
-    get("powerValue").textContent = percent + "%"
+    meter.style.setProperty(
+        "--fill",
+        progress + "turn"
+    )
 
-    get("powerMeter").style.background =
-        `conic-gradient(#e7a15c ${percent}%, #343638 0)`
+    meter.style.setProperty(
+        "--size",
+        String(0.88 + 0.12 * progress)
+    )
+
+    meter.style.setProperty(
+        "--intensity",
+        String(0.55 + 0.45 * progress)
+    )
+
+    meter.classList.toggle(
+        "ready",
+        progress >= 1
+    )
 }
 
 const environmentalTests = {
@@ -833,144 +967,167 @@ function gaussianNoise() {
 
 function physics() {
     const dt = 0.01
+    const maximumAngle = 1.49
 
     time += dt
     impactAge += dt
+    knockElapsed += dt
+
+    impactCooldown = Math.max(
+        0,
+        impactCooldown - dt
+    )
 
     const oldSpeed = speed
-    const maximumAngle = 1.49
 
-    const inputVelocity = Math.abs(
-        target - previousTarget
-    ) / dt
+    const opening = drag
+        ? target >= angle
+        : speed >= 0
 
-    previousTarget = target
-
-    gestureVelocity += (
-        Math.min(inputVelocity, 12) - gestureVelocity
-    ) * 0.12
-
-    const openingMotion =
-        drag ? target >= angle : speed >= 0
-
-    const motionProfile = openingMotion
+    const profile = opening
         ? openCalibration
         : closeCalibration
 
-    const calibratedVelocity = THREE.MathUtils.clamp(
-        motionProfile["Peak Gyro"],
-        0.15,
-        2.5
+    const normalLimit = THREE.MathUtils.clamp(
+        profile["Peak Gyro"] * 1.18,
+        0.25,
+        1.0
     )
 
-    const calibratedAccel = THREE.MathUtils.clamp(
-        motionProfile["Peak Accel"],
-        0.2,
-        8
-    )
-
-    const aggressive = (
-        drag &&
-        gestureVelocity > 4.0
-    )
-
-    const velocityLimit = aggressive
-        ? Math.max(
-            physicalCalibration.slamPeakGyro * 1.4,
-            2.6
-        )
-        : calibratedVelocity * 1.15
-
-    const accelerationLimit = aggressive
-        ? 12
-        : THREE.MathUtils.clamp(
-            calibratedAccel / Math.max(sensorX, 0.4),
-            0.6,
+    const accelerationLimit =
+        THREE.MathUtils.clamp(
+            profile["Peak Accel"] /
+            Math.max(sensorX, 0.5),
+            0.7,
             3.5
         )
 
-    if (locked) {
-        speed = 0
-        angle = 0
-    } else {
-        let desiredSpeed
+    const fastDrag =
+        drag &&
+        Math.abs(lastPointerSpeed) > 2.5 &&
+        performance.now() - lastPointerTime < 110
 
+    if (locked) {
+        angle = 0
+        speed = 0
+        flingActive = false
+    } else {
         if (drag) {
             const difference = target - angle
 
-            desiredSpeed = THREE.MathUtils.clamp(
-                difference * 9,
-                -velocityLimit,
-                velocityLimit
+            const limit = fastDrag
+                ? 3.6
+                : normalLimit
+
+            const desired = THREE.MathUtils.clamp(
+                difference * 12,
+                -limit,
+                limit
             )
+
+            const maxAccel = fastDrag
+                ? 14
+                : accelerationLimit
+
+            let change = (desired - speed) * 13
+
+            change = THREE.MathUtils.clamp(
+                change,
+                -maxAccel,
+                maxAccel
+            )
+
+            speed += change * dt
+
+            if (!fastDrag) {
+                const available = speed > 0
+                    ? maximumAngle - angle
+                    : angle
+
+                const brakingLimit = Math.sqrt(
+                    Math.max(
+                        0,
+                        2 * maxAccel * available
+                    )
+                )
+
+                speed = THREE.MathUtils.clamp(
+                    speed,
+                    -brakingLimit,
+                    brakingLimit
+                )
+            }
+        } else if (flingActive) {
+            const friction =
+                0.38 + 0.45 * Math.abs(speed)
+
+            const change = friction * dt
+
+            if (Math.abs(speed) <= change) {
+                speed = 0
+                flingActive = false
+            } else {
+                speed -= Math.sign(speed) * change
+            }
         } else {
-            desiredSpeed = 0
-        }
+            speed *= Math.exp(-4.2 * dt)
 
-        let acceleration = drag
-            ? (desiredSpeed - speed) * 12
-            : -speed * 4.2
-
-        acceleration = THREE.MathUtils.clamp(
-            acceleration,
-            -accelerationLimit,
-            accelerationLimit
-        )
-
-        speed += acceleration * dt
-
-        const remainingDistance = speed > 0
-            ? maximumAngle - angle
-            : angle
-
-        if (!aggressive) {
-            const brakingSpeed = Math.sqrt(
-                Math.max(0, 2 * accelerationLimit * remainingDistance)
-            )
-
-            if (Math.abs(speed) > brakingSpeed) {
-                speed = Math.sign(speed) * brakingSpeed
+            if (Math.abs(speed) < 0.006) {
+                speed = 0
             }
         }
 
         angle += speed * dt
 
         if (
-            angle < 0.003 &&
-            Math.abs(speed) < 0.12 &&
-            (!drag || target < 0.003)
+            !drag &&
+            !flingActive &&
+            angle < 0.025 &&
+            speed <= 0
         ) {
-            angle = 0
-            speed = 0
+            angle *= 0.75
+
+            if (angle < 0.001) {
+                angle = 0
+                speed = 0
+            }
         }
 
         if (angle <= 0 || angle >= maximumAngle) {
-            const collisionSpeed = Math.abs(speed)
+            const velocity = Math.abs(speed)
+
+            const slamThreshold =
+                (
+                    physicalCalibration.normalPeakGyro +
+                    physicalCalibration.slamPeakGyro
+                ) / 2
 
             if (
-                collisionSpeed > Math.max(
-                    2.2,
-                    normalVelocity * 1.4
-                ) &&
-                time - lastImpactTime > 0.5
+                velocity >= slamThreshold &&
+                impactCooldown <= 0
             ) {
-                lastImpactTime = time
+                impactCooldown = 0.65
 
                 vibration = Math.max(
                     vibration,
-                    collisionSpeed * 3.5
+                    velocity * 1.8
                 )
 
-                impactX = 0.86
+                impactX = 0.87
                 impactY = 1.05
                 impactAge = 0
                 impactStrength = 0.95
 
+                closureBounce = Math.min(
+                    velocity * 0.0015,
+                    0.005
+                )
+
                 security.slam()
-            } else if (collisionSpeed > 0.15) {
+            } else if (velocity > 0.12) {
                 vibration = Math.max(
                     vibration,
-                    collisionSpeed * 0.35
+                    velocity * 0.35
                 )
             }
 
@@ -980,28 +1137,55 @@ function physics() {
                 maximumAngle
             )
 
-            speed = 0
+            if (
+                angle >= maximumAngle &&
+                velocity > 1.1 &&
+                !drag
+            ) {
+                speed = -velocity * 0.09
+            } else {
+                speed = 0
+            }
+
+            flingActive = false
+            releaseVelocity = 0
         }
     }
 
     vibration *= 0.91
     handleMotion *= 0.86
+    closureBounce *= 0.91
 
-    if (!drag) {
-        resistance *= 0.83
-    }
+    if (!drag) resistance *= 0.83
 
-    const pulse = vibration * Math.sin(time * 143)
+    const rattle =
+        vibration * Math.sin(time * 143)
+
+    const knock =
+        knockPulse *
+        Math.exp(-knockElapsed * 18) *
+        Math.sin(
+            knockElapsed *
+            Math.PI * 2 *
+            knockFrequency
+        )
+
+    const pulse = rattle + knock
 
     const ambient = environmentalSignal()
 
     const flex = locked
-        ? resistance * 0.002 + pulse * 0.00035
+        ? resistance * 0.002 + rattle * 0.00035
         : 0
 
-    door.rotation.y = -angle - flex
+    const rebound =
+        closureBounce * Math.sin(time * 62)
 
-    slab.position.z = -0.025 + pulse * 0.00014
+    door.rotation.y =
+        -angle - flex - rebound
+
+    slab.position.z =
+        -0.025 + pulse * 0.00012
 
     let handleTarget = drag ? 0.23 : 0
 
@@ -1020,65 +1204,72 @@ function physics() {
     bolt.rotation.z +=
         (boltTarget - bolt.rotation.z) * 0.18
 
-    const rawAcceleration = (speed - oldSpeed) / dt
+    const rawAcceleration =
+        (speed - oldSpeed) / dt
 
     filteredAcceleration += (
         rawAcceleration - filteredAcceleration
-    ) * 0.16
+    ) * 0.12
 
     filteredVelocity += (
         speed - filteredVelocity
-    ) * 0.35
+    ) * 0.42
 
-    const tangential = sensorX * filteredAcceleration
+    const tangential =
+        sensorX * filteredAcceleration
 
     const radial =
         sensorX * filteredVelocity * filteredVelocity
 
-    const gyroY = gyroSign * filteredVelocity
+    const gyroY =
+        gyroSign * filteredVelocity
 
-    const accelX =
+    const ax =
         -radial +
         pulse * 0.18 +
         ambient * 0.4 +
         gaussianNoise() * backgroundAccel
 
-    const accelY =
-        pulse * 0.08 +
+    const ay =
+        pulse * 0.07 +
         ambient * 0.25 +
         gaussianNoise() * backgroundAccel
 
-    const accelZ =
+    const az =
         tangential +
         pulse +
         ambient +
         gaussianNoise() * backgroundAccel
 
-    const gyroX =
-        pulse * 0.008 +
+    const gx =
+        rattle * 0.008 +
+        knock * 0.045 +
         gaussianNoise() * backgroundGyro
 
-    const measuredGyroY =
+    const gy =
         gyroY +
-        pulse * 0.015 +
+        rattle * 0.015 +
+        knock * 0.055 +
         gaussianNoise() * backgroundGyro
 
-    const gyroZ =
+    const gz =
         handleMotion * 0.4 +
-        pulse * 0.005 +
+        rattle * 0.005 +
+        knock * 0.018 +
         gaussianNoise() * backgroundGyro
 
     security.record({
         time,
+
         contact: calculateGap(angle) < 0.022,
 
-        accel_x: accelX,
-        accel_y: accelY,
-        accel_z: accelZ,
+        accel_x: ax,
+        accel_y: ay,
+        accel_z: az,
 
-        gyro_x: gyroX,
-        gyro_y: measuredGyroY,
-        gyro_z: gyroZ,
+        gyro_x: gx,
+        gyro_y: gy,
+        gyro_z: gz,
 
         angle,
         flex,
@@ -1098,7 +1289,6 @@ function physics() {
         ledColor
     })
 }
-
 
 function updateMonitor() {
     const gap = calculateGap(angle)
@@ -1411,6 +1601,15 @@ get("reset").onclick = () => {
 
     filteredAcceleration = 0
     filteredVelocity = 0
+
+    releaseVelocity = 0
+    lastPointerSpeed = 0
+    flingActive = false
+    impactCooldown = 0
+
+    knockPulse = 0
+    knockElapsed = 10
+    closureBounce = 0
     previousTarget = 0
     gestureVelocity = 0
     lastImpactTime = -10

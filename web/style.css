@@ -521,26 +521,73 @@ strong {
 }
 
 #powerMeter {
+    --fill: 0turn;
+    --size: 0.88;
+    --intensity: 0.55;
+
     position: absolute;
-    width: 62px;
-    height: 62px;
-    border-radius: 50%;
+    width: 46px;
+    height: 46px;
+
     pointer-events: none;
-    display: grid;
-    place-items: center;
-    transform: translate(-50%,-50%);
+
+    transform:
+        translate(-50%, -50%)
+        scale(var(--size));
+
+    border-radius: 50%;
+    opacity: var(--intensity);
+
     z-index: 5;
 }
 
-#powerValue {
-    display: grid;
-    place-items: center;
-    width: 52px;
-    height: 52px;
+#powerMeter::before {
+    content: "";
+    position: absolute;
+    inset: 0;
     border-radius: 50%;
-    background: #131518ed;
-    color: white;
-    font-size: 12px;
+
+    background: conic-gradient(
+        from 0deg,
+        #e9ad72 0turn,
+        #e9ad72 var(--fill),
+        rgba(255,255,255,0.16) var(--fill),
+        rgba(255,255,255,0.16) 1turn
+    );
+
+    -webkit-mask: radial-gradient(
+        farthest-side,
+        transparent calc(100% - 2px),
+        #000 calc(100% - 1.5px)
+    );
+
+    mask: radial-gradient(
+        farthest-side,
+        transparent calc(100% - 2px),
+        #000 calc(100% - 1.5px)
+    );
+}
+
+#powerMeter::after {
+    content: "";
+    position: absolute;
+    inset: 5px;
+    border-radius: 50%;
+
+    border: 1px solid rgba(255,255,255,0.10);
+
+    transition:
+        border-color 150ms ease,
+        box-shadow 150ms ease;
+}
+
+#powerMeter.ready::after {
+    border-color: rgba(233,173,114,0.45);
+    box-shadow: 0 0 12px rgba(233,173,114,0.15);
+}
+
+#powerValue {
+    display: none;
 }
 
 .incident {
@@ -645,5 +692,68 @@ strong {
     #heatLegend {
         left: 15px;
         bottom: 145px;
+    }
+}
+
+/* Sentry impact refinement */
+
+.motionMeasurements {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid #2b2d30;
+}
+
+.motionMeasurements summary {
+    cursor: pointer;
+    color: #a5a9ae;
+    font-size: 12px;
+    font-weight: 400;
+    user-select: none;
+    transition: color 150ms ease;
+}
+
+.motionMeasurements summary:hover {
+    color: #e7a15c;
+}
+
+.motionMeasurements[open] summary {
+    color: #e7a15c;
+}
+
+.motionMeasurements p {
+    margin-top: 8px;
+    color: #b6b9be;
+}
+
+#fusionDecision {
+    letter-spacing: -0.025em;
+}
+
+#modelState {
+    letter-spacing: -0.02em;
+}
+
+#probabilities {
+    font-variant-numeric: tabular-nums;
+}
+
+#hint {
+    font-weight: 400;
+    letter-spacing: 0.015em;
+}
+
+#normalControls button,
+#inspectControls button,
+#assemblyControls button {
+    transition:
+        background 160ms ease,
+        border-color 160ms ease,
+        color 160ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #powerMeter,
+    #powerMeter::after {
+        transition: none;
     }
 }

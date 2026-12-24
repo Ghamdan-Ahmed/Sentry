@@ -789,19 +789,25 @@ async function checkModel() {
 
 
 
+
+const analysis = get("analysis")
+
+const predictionPanel =
+    get("modelState").parentElement
+
 const fusionPanel = document.createElement("div")
 
 fusionPanel.className = "block"
 
 fusionPanel.innerHTML = `
-    <small>SENSOR FUSION</small>
+    <small>SENTRY DECISION</small>
 
     <h3 id="fusionDecision">
         Awaiting movement
     </h3>
 
     <p id="fusionReason">
-        Combining rotation, contact and model evidence.
+        Combining sensor measurements and classification evidence.
     </p>
 
     <div class="readings">
@@ -824,38 +830,122 @@ fusionPanel.innerHTML = `
     </div>
 `
 
-get("modelState").parentElement.before(fusionPanel)
+analysis.prepend(fusionPanel)
 
-const modelComparison = document.createElement("div")
+fusionPanel.after(predictionPanel)
 
-modelComparison.className = "block"
+predictionPanel.querySelector("small").textContent =
+    "MODEL PREDICTION"
 
-modelComparison.innerHTML = `
-    <small>MODEL COMPARISON</small>
+const researchPanel = document.createElement("details")
+
+researchPanel.className = "block"
+
+researchPanel.innerHTML = `
+    <summary style="
+        cursor:pointer;
+        font-size:13px;
+        color:#e7a15c;
+        padding-bottom:12px;
+    ">
+        Research and model comparison
+    </summary>
+
+    <small>LIVE MODEL OUTPUT</small>
 
     <div class="readings">
-
         <div>
-            Original model
+            Primary model
             <strong id="baselineResult">--</strong>
         </div>
 
         <div>
-            Segmented model
+            Experimental
             <strong id="segmentedResult">--</strong>
         </div>
-
     </div>
 
-    <p>
-        Raw model predictions are displayed separately
-        from the sensor fusion decision.
-    </p>
+    <div class="block">
+
+        <small>PHYSICAL RECORDING EVALUATION</small>
+
+        <div class="readings">
+            <div>
+                Baseline accuracy
+                <strong id="baselineAccuracy">--</strong>
+            </div>
+
+            <div>
+                Segmented accuracy
+                <strong id="segmentedAccuracy">--</strong>
+            </div>
+
+            <div>
+                Baseline macro F1
+                <strong id="baselineF1">--</strong>
+            </div>
+
+            <div>
+                Active recordings
+                <strong id="evaluationSamples">--</strong>
+            </div>
+
+            <div>
+                Sensor features
+                <strong id="evaluationFeatures">--</strong>
+            </div>
+
+        </div>
+
+        <p>
+            Five-fold cross-validation on physical recordings.
+            Idle excluded from evaluation. Simulator accuracy
+            and cross-device performance remain unverified.
+        </p>
+
+    </div>
 `
 
-get("modelState").parentElement.after(modelComparison)
+predictionPanel.after(researchPanel)
 
 get("classify").textContent = "Analyze recent motion"
+
+get("fusionSource").style.maxWidth = "150px"
+get("fusionSource").style.textAlign = "right"
+get("fusionSource").style.lineHeight = "1.5"
+
+async function loadEvaluation() {
+    try {
+        const response = await fetch(
+            "/api/evaluation",
+            { cache: "no-store" }
+        )
+
+        if (!response.ok) return
+
+        const data = await response.json()
+
+        get("baselineAccuracy").textContent =
+            (data.baseline.accuracy * 100).toFixed(2) + "%"
+
+        get("segmentedAccuracy").textContent =
+            (data.segmented.accuracy * 100).toFixed(2) + "%"
+
+        get("baselineF1").textContent =
+            data.baseline.macro_f1.toFixed(3)
+
+        get("evaluationSamples").textContent =
+            data.active_samples
+
+        get("evaluationFeatures").textContent =
+            data.features
+
+    } catch (error) {
+        console.warn("Evaluation unavailable", error)
+    }
+}
+
+loadEvaluation()
 
 async function classify() {
     if (
@@ -871,18 +961,15 @@ async function classify() {
     get("modelState").textContent = "Analyzing..."
 
     try {
-        const measurements = inferenceSamples.map(sample => ({
-            time: sample.time,
-
-            accel_x: sample.accel_x,
-            accel_y: sample.accel_y,
-            accel_z: sample.accel_z,
-
-            gyro_x: sample.gyro_x,
-            gyro_y: sample.gyro_y,
-            gyro_z: sample.gyro_z,
-
-            contact: sample.contact
+        const measurements = inferenceSamples.map(s => ({
+            time: s.time,
+            accel_x: s.accel_x,
+            accel_y: s.accel_y,
+            accel_z: s.accel_z,
+            gyro_x: s.gyro_x,
+            gyro_y: s.gyro_y,
+            gyro_z: s.gyro_z,
+            contact: s.contact
         }))
 
         const response = await fetch("/api/predict", {
@@ -905,9 +992,8 @@ async function classify() {
 
         if (generation !== modelGeneration) return
 
-        const original = data.baseline
+        const primary = data.primary
         const experimental = data.experimental
-
         const fusion = data.fusion
         const evidence = data.evidence
 
@@ -917,83 +1003,101 @@ async function classify() {
         get("fusionDecision").textContent =
             fusion.decision
 
+        const uncertain = [
+            "Uncertain",
+            "Partial movement",
+            "Contact changed"
+        ].includes(fusion.decision)
+
         get("fusionDecision").style.color =
-            fusion.decision === "Uncertain"
-                ? "#e7a15c"
-                : "#82dbb3"
-
-        get("fusionSource").textContent =
-            fusion.source
-
-        get("fusionSource").style.maxWidth = "150px"
-        get("fusionSource").style.textAlign = "right"
+            uncertain ? "#e7a15c" : "#82dbb3"
 
         get("fusionReason").textContent =
             fusion.reason
 
+        get("fusionSource").textContent =
+            fusion.source
+
+        const signed =
+            Math.abs(evidence.signedRotation) < 0.05
+                ? 0
+                : evidence.signedRotation
+
         get("signedRotation").textContent =
-            evidence.signedRotation.toFixed(1) + "\u00B0"
+            signed.toFixed(1) + "\u00B0"
 
         get("consistency").textContent =
-            (evidence.consistency * 100).toFixed(1) + "%"
+            evidence.absoluteRotation < 2
+                ? "N/A"
+                : (evidence.consistency * 100).toFixed(1) + "%"
 
         get("baselineResult").textContent =
-            original.prediction + " " +
-            (original.confidence * 100).toFixed(1) + "%"
+            primary.prediction + " " +
+            (primary.confidence * 100).toFixed(1) + "%"
 
         get("segmentedResult").textContent =
             experimental.prediction + " " +
             (experimental.confidence * 100).toFixed(1) + "%"
 
         get("modelState").textContent =
-            experimental.uncertain
+            primary.uncertain
                 ? "Prediction uncertain"
-                : experimental.prediction
+                : primary.prediction
 
         get("modelState").style.color =
-            experimental.uncertain
+            primary.uncertain
                 ? "#e7a15c"
                 : "#82dbb3"
 
         get("modelDescription").textContent =
-            "Segmented model \u00B7 " +
+            "Last inference \u00B7 " +
             predictionTime +
             " \u00B7 " +
-            data.duration.toFixed(2) +
-            " s \u00B7 " +
-            data.samples +
+            data.originalSamples +
             " samples"
 
         const list = get("probabilities")
 
         list.replaceChildren()
 
-        Object.entries(experimental.probabilities)
+        Object.entries(primary.probabilities)
             .sort((a, b) => b[1] - a[1])
             .forEach(([name, probability]) => {
-                const row = document.createElement("div")
+                const row =
+                    document.createElement("div")
+
                 row.className = "probability"
 
-                const label = document.createElement("div")
+                const label =
+                    document.createElement("div")
+
                 label.className = "between"
 
-                const text = document.createElement("span")
+                const text =
+                    document.createElement("span")
+
                 text.textContent = name
 
-                const value = document.createElement("strong")
+                const value =
+                    document.createElement("strong")
 
                 value.textContent =
                     (probability * 100).toFixed(1) + "%"
 
-                const bar = document.createElement("div")
+                const bar =
+                    document.createElement("div")
+
                 bar.className = "bar"
 
-                const fill = document.createElement("i")
-                fill.style.width = probability * 100 + "%"
+                const fill =
+                    document.createElement("i")
+
+                fill.style.width =
+                    probability * 100 + "%"
 
                 if (
-                    name === experimental.prediction &&
-                    !experimental.uncertain
+                    name === primary.prediction &&
+                    !primary.uncertain
                 ) {
                     fill.style.background = "#82dbb3"
                 }
@@ -1001,40 +1105,64 @@ async function classify() {
                 label.append(text, value)
                 bar.appendChild(fill)
                 row.append(label, bar)
+
                 list.appendChild(row)
             })
 
-        const diagnostics = document.createElement("p")
+        const diagnostics =
+            document.createElement("p")
 
-        diagnostics.style.fontFamily = "Consolas, monospace"
+        diagnostics.style.fontFamily =
+            "Consolas, monospace"
+
         diagnostics.style.fontSize = "11px"
         diagnostics.style.whiteSpace = "pre-line"
         diagnostics.style.lineHeight = "1.8"
 
         diagnostics.textContent =
-            "\n" + data.method +
-            "\nPeak acceleration  " +
+            "\nMotion segment" +
+            "\nDuration          " +
+            evidence.duration.toFixed(2) + " s" +
+            "\nPeak acceleration " +
             evidence.peakAccel.toFixed(2) + " m/s\u00B2" +
-            "\nPeak rotation      " +
+            "\nPeak rotation     " +
             evidence.peakGyro.toFixed(2) + " rad/s" +
-            "\nTotal rotation     " +
-            data.measurements.totalRotation.toFixed(1) + "\u00B0" +
-            "\nMean gyro Y        " +
+            "\nTotal rotation    " +
+            data.measurements.totalRotation.toFixed(1) +
+            "\u00B0" +
+            "\nMean gyro Y       " +
             evidence.meanGyroY.toFixed(3) + " rad/s"
 
-        list.appendChild(diagnostics)
+        const motionDetails =
+            document.createElement("details")
+
+        motionDetails.className =
+            "motionMeasurements"
+
+        const summary =
+            document.createElement("summary")
+
+        summary.textContent =
+            "Motion measurements"
+
+        motionDetails.appendChild(summary)
+        motionDetails.appendChild(diagnostics)
+
+        list.appendChild(motionDetails)
 
     } catch (error) {
+        if (generation !== modelGeneration) return
+
         get("modelState").textContent =
             "Prediction unavailable"
 
         get("modelDescription").textContent =
             error.message
+
     } finally {
         analyzing = false
     }
 }
-
 
 get("classify").onclick = classify
 
