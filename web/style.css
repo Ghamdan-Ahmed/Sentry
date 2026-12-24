@@ -1,0 +1,134 @@
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    background: #111315;
+    color: #eeeeee;
+    font-family: Arial, sans-serif;
+    overflow: hidden;
+}
+
+header {
+    position: fixed;
+    top: 0;
+    width: 100%;
+    height: 68px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 36px;
+    border-bottom: 1px solid #303236;
+    background: #141618;
+    z-index: 2;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: 5px;
+}
+
+.logo {
+    width: 19px;
+    height: 29px;
+    border: 2px solid #dd8b43;
+    position: relative;
+}
+
+.logo::after {
+    content: "";
+    position: absolute;
+    right: 3px;
+    top: 12px;
+    width: 3px;
+    height: 3px;
+    background: #dd8b43;
+    border-radius: 50%;
+}
+
+.status {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: #a8aaad;
+}
+
+.status span {
+    height: 7px;
+    width: 7px;
+    border-radius: 50%;
+    background: #dd8b43;
+}
+
+#scene {
+    width: 100vw;
+    height: 100vh;
+}
+
+canvas {
+    display: block;
+}
+
+.info {
+    position: fixed;
+    top: 108px;
+    left: 36px;
+    pointer-events: none;
+}
+
+.label {
+    color: #dd8b43;
+    font-size: 10px;
+    letter-spacing: 2px;
+    margin-bottom: 10px;
+}
+
+h1 {
+    font-size: 26px;
+    font-weight: 500;
+}
+
+p {
+    color: #92969c;
+    font-size: 13px;
+    margin-top: 9px;
+}
+
+.controls {
+    position: fixed;
+    bottom: 32px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 10px;
+}
+
+button {
+    background: #1e2124;
+    border: 1px solid #404347;
+    color: #eeeeee;
+    border-radius: 7px;
+    padding: 13px 24px;
+    font-size: 14px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: 0.2s;
+}
+
+button:hover {
+    border-color: #dd8b43;
+    color: #dd8b43;
+}
+
+#toggle {
+    border-color: #b67239;
+    color: #eea45f;
+}

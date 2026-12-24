@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sentry | Simulator</title>
+    <link rel="stylesheet" href="style.css">
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }
+    }
+    </script>
+</head>
+<body>
+    <header>
+        <div class="brand">
+            <div class="logo"></div>
+            SENTRY
+        </div>
+        <div class="status">
+            <span></span> SIMULATION
+        </div>
+    </header>
+
+    <main id="scene"></main>
+
+    <div class="info">
+        <div class="label">01 / INTERACTIVE MODEL</div>
+        <h1>Door Assembly</h1>
+        <p>Drag to rotate · Scroll to zoom</p>
+    </div>
+
+    <div class="controls">
+        <button id="toggle">Open door</button>
+        <button id="reset">Reset view</button>
+    </div>
+
+    <script type="module" src="simulation.js"></script>
+</body>
+</html>
