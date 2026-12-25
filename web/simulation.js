@@ -409,6 +409,10 @@ function updateControls() {
     const replaying = mode === "replay"
 
     get("normalControls").hidden = !normal
+
+    get("dragGuide").hidden =
+        !normal || locked || tool !== "hand"
+
     get("inspectControls").hidden = !inspecting
     get("assemblyControls").hidden = !exploring
     get("replayControls").hidden = !replaying
@@ -435,7 +439,7 @@ function updateControls() {
             ? "Hold to build force. Release to knock."
             : locked
                 ? "Drag the handle up and down to shake it."
-                : "Drag to move the door. Flick to slam."
+                : "Flick and release to slam."
 
         canvas.style.cursor = tool === "hand"
             ? "grab"
@@ -1671,6 +1675,7 @@ function animate(now) {
     updatePower()
 
     renderer.render(scene, camera)
+    updateSentryHandleDot()
 
     requestAnimationFrame(animate)
 }
@@ -1679,3 +1684,98 @@ updateControls()
 selectPart("cover")
 
 requestAnimationFrame(animate)
+
+// Keep the direction guide out of the way during a drag.
+{
+    const guide = document.getElementById("dragGuide")
+    const sceneElement = document.getElementById("scene")
+
+    const restoreGuide = () => {
+        guide.classList.remove("dragging")
+    }
+
+    sceneElement.addEventListener("pointerdown", () => {
+        if (!guide.hidden) {
+            guide.classList.add("dragging")
+        }
+    }, { passive: true })
+
+    window.addEventListener("pointerup", restoreGuide)
+    window.addEventListener("pointercancel", restoreGuide)
+    window.addEventListener("blur", restoreGuide)
+}
+
+
+// Make the direction hint easier to read when approached.
+{
+    const directionGuide = document.getElementById("dragGuide")
+    const directionScene = document.getElementById("scene")
+
+    directionScene.addEventListener("pointermove", event => {
+        if (directionGuide.hidden) return
+        if (event.pointerType !== "mouse") return
+
+        const bounds = directionGuide.getBoundingClientRect()
+
+        const centerX = bounds.left + bounds.width / 2
+        const centerY = bounds.top + bounds.height / 2
+
+        const distance = Math.hypot(
+            event.clientX - centerX,
+            event.clientY - centerY
+        )
+
+        directionGuide.classList.toggle(
+            "near-guide",
+            distance < 115
+        )
+    }, { passive: true })
+
+    directionScene.addEventListener("pointerleave", () => {
+        directionGuide.classList.remove("near-guide")
+    })
+}
+
+
+// Subtle handle indicator
+const sentryHandleDot = document.createElement("div")
+sentryHandleDot.id = "sentryHandleDot"
+sentryHandleDot.hidden = true
+sentryHandleDot.setAttribute("aria-hidden", "true")
+document.querySelector(".viewer").appendChild(sentryHandleDot)
+
+const sentryDotPosition = new THREE.Vector3()
+
+function updateSentryHandleDot() {
+    const visible =
+        mode === "door" &&
+        tool === "hand" &&
+        !locked &&
+        !drag
+
+    sentryHandleDot.hidden = !visible
+
+    if (!visible) return
+
+    handle.getWorldPosition(sentryDotPosition)
+    sentryDotPosition.project(camera)
+
+    if (Math.abs(sentryDotPosition.z) > 1) {
+        sentryHandleDot.hidden = true
+        return
+    }
+
+    const rect = renderer.domElement.getBoundingClientRect()
+    const parent = sentryHandleDot.offsetParent
+    if (!parent) return
+    const host = parent.getBoundingClientRect()
+
+    const x = rect.left - host.left +
+        (sentryDotPosition.x + 1) * rect.width / 2
+
+    const y = rect.top - host.top +
+        (1 - sentryDotPosition.y) * rect.height / 2
+
+    sentryHandleDot.style.left = x + "px"
+    sentryHandleDot.style.top = (y - 13) + "px"
+}

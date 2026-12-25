@@ -38,6 +38,41 @@
 
         <div id="scene"></div>
 
+        <div id="dragGuide" hidden
+             role="img"
+             aria-label="Drag up to close the door. Drag down to open it.">
+
+            <div class="dragDirection dragUp">
+                <svg width="22" height="30" viewBox="0 0 22 30"
+                     fill="none" aria-hidden="true">
+                    <path d="M11 27V4M4 11L11 4L18 11"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"/>
+                </svg>
+                <span>Close</span>
+            </div>
+
+            <div class="dragTrack">
+                <div class="dragPoint"></div>
+            </div>
+
+            <div class="dragDirection dragDown">
+                <svg width="22" height="30" viewBox="0 0 22 30"
+                     fill="none" aria-hidden="true">
+                    <path d="M11 3V26M4 19L11 26L18 19"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"/>
+                </svg>
+                <span>Open</span>
+            </div>
+
+        </div>
+
+
         <div class="location">
             <small id="sectionNumber"></small>
             <h1 id="viewTitle">Apartment 07A</h1>
