@@ -438,5 +438,24 @@
 
 <script type="module" src="simulation.js"></script>
 
+
+<script id="sentry-hardware">
+const panel=document.createElement('dialog')
+panel.style.cssText='padding:0;border:0;width:100vw;height:100dvh;max-width:none;max-height:none;background:#151719'
+document.body.append(panel)
+document.getElementById('explore').addEventListener('click',event=>{
+ event.stopImmediatePropagation()
+ const frame=document.createElement('iframe')
+ frame.title='Sentry hardware'
+ frame.style.cssText='width:100%;height:100%;display:block;border:none'
+ frame.src='./Sentry_Inspect.html'
+ panel.replaceChildren(frame)
+ panel.showModal()
+},true)
+window.addEventListener('message',e=>{
+ if(e.origin===location.origin && e.source===panel.firstChild?.contentWindow && e.data==='sentry-close')panel.close()
+})
+panel.onclose=()=>panel.replaceChildren()
+</script>
 </body>
 </html>
