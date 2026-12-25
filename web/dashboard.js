@@ -416,12 +416,12 @@ function securityPanel() {
         doorOpen && !armed && !countdown
 
     get("armDescription").textContent = armed
-        ? "Monitoring unauthorized openings, impacts and repeated force."
+        ? "Alerts are on."
         : countdown
-            ? "Security monitoring will activate shortly."
+            ? "Arming shortly."
             : doorOpen
                 ? "Close the door before arming."
-                : "Monitoring door activity. Security alerts are disabled."
+                : "Activity is logged. Alerts are off."
 }
 
 function disarm() {
@@ -722,8 +722,8 @@ function update(angle, speed, isLocked, gap) {
     get("monitorText").textContent = activeAlert
         ? activeAlert.title
         : armed
-            ? "Armed and monitoring"
-            : "Simulated monitoring active"
+            ? "Armed"
+            : ""
 
     get("angle").textContent =
         (angle * 180 / Math.PI).toFixed(1) + "°"
@@ -750,10 +750,10 @@ function update(angle, speed, isLocked, gap) {
 
     get("comparisonText").textContent =
         !doorOpen && activeAlert
-            ? "The contact is still aligned. Sentry has flagged motion or impact activity."
+            ? "The door stayed closed, but Sentry picked up movement."
             : doorOpen
-                ? "The magnetic contact has separated."
-                : "The contact remains aligned."
+                ? "The door is open."
+                : "The door is closed."
 
     securityPanel()
 
@@ -800,7 +800,7 @@ const fusionPanel = document.createElement("div")
 fusionPanel.className = "block"
 
 fusionPanel.innerHTML = `
-    <small>SENTRY DECISION</small>
+    <small>DETECTION</small>
 
     <h3 id="fusionDecision">
         Awaiting movement
@@ -813,7 +813,7 @@ fusionPanel.innerHTML = `
     <div class="readings">
 
         <div>
-            Decision source
+            Based on
             <strong id="fusionSource">--</strong>
         </div>
 
@@ -823,7 +823,7 @@ fusionPanel.innerHTML = `
         </div>
 
         <div>
-            Direction consistency
+            Directional consistency
             <strong id="consistency">--</strong>
         </div>
 
@@ -835,7 +835,7 @@ analysis.prepend(fusionPanel)
 fusionPanel.after(predictionPanel)
 
 predictionPanel.querySelector("small").textContent =
-    "MODEL PREDICTION"
+    "RANDOM FOREST"
 
 const researchPanel = document.createElement("details")
 
@@ -908,7 +908,7 @@ researchPanel.innerHTML = `
 
 predictionPanel.after(researchPanel)
 
-get("classify").textContent = "Analyze recent motion"
+get("classify").textContent = "Analyze motion"
 
 get("fusionSource").style.maxWidth = "150px"
 get("fusionSource").style.textAlign = "right"
@@ -1041,7 +1041,7 @@ async function classify() {
 
         get("modelState").textContent =
             primary.uncertain
-                ? "Prediction uncertain"
+                ? "Inconclusive"
                 : primary.prediction
 
         get("modelState").style.color =
@@ -1050,7 +1050,7 @@ async function classify() {
                 : "#82dbb3"
 
         get("modelDescription").textContent =
-            "Last inference \u00B7 " +
+            "Last reading \u00B7 " +
             predictionTime +
             " \u00B7 " +
             data.originalSamples +
@@ -1120,7 +1120,7 @@ async function classify() {
         diagnostics.style.lineHeight = "1.8"
 
         diagnostics.textContent =
-            "\nMotion segment" +
+            "\nMovement" +
             "\nDuration          " +
             evidence.duration.toFixed(2) + " s" +
             "\nPeak acceleration " +
@@ -1207,12 +1207,12 @@ function clear() {
 
     get("fusionReason").textContent =
         "Combining rotation, contact and model evidence."
-    get("noiseResult").textContent = "Simulated interference tests."
+    get("noiseResult").textContent = ""
 
     securityPanel()
     renderIncidents()
 
-    log("Monitoring started", true)
+    log("Session started", true)
 
     checkModel()
 }

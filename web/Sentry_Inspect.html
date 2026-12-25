@@ -3,8 +3,8 @@
 *{box-sizing:border-box}body{margin:0;background:#101215;color:#eee;font:14px system-ui;display:grid;height:100dvh;grid-template-rows:auto minmax(0,1fr) auto}header,footer,.controls{display:flex;align-items:center;gap:12px}header,footer{padding:16px 3.5%;border-bottom:1px solid #2b2e31}b{letter-spacing:5px;font-size:17px}i{display:inline-block;border:2px solid #e8aa6c;width:16px;height:25px;position:relative}i:after{content:'';position:absolute;right:2px;top:10px;width:3px;height:3px;border-radius:100%;background:#e8aa6c}small,label{font:11px monospace;color:#e7ac70;letter-spacing:1.5px;text-transform:uppercase}small{margin-left:14px}button,select{background:#1c2024;border:1px solid #383d42;color:#eee;padding:10px 14px;border-radius:7px;font:13px system-ui;cursor:pointer}button:hover,select:hover{border-color:#dfab73}#back{margin-left:auto}main{background:radial-gradient(ellipse at 50% 48%,#494d51,#292d31 55%,#15181b);position:relative;overflow:hidden}canvas{width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}#hint{position:absolute;top:16px;left:3.5%;color:#cbd0d6;font-size:12px;pointer-events:none}footer{justify-content:space-between;gap:16px;border-top:1px solid #34373b;min-height:118px}article{max-width:480px;color:#b7bfc6;line-height:1.55;font-size:13px}h2{font-size:19px;color:white;font-weight:500;margin:3px 0}.controls{flex-wrap:wrap;justify-content:end}input{accent-color:#e6aa70;width:clamp(80px,9vw,190px)}#toggle{color:#ffca90;border-color:#705239}#prev,#next{font-size:18px;padding:6px 11px}#back[hidden]+span{margin-left:auto}#tip{position:absolute;background:#121518eb;border:1px solid #ffffff25;border-radius:5px;padding:6px 10px;pointer-events:none;font-size:12px}
 @media(max-width:1000px){footer{display:block;padding:10px 3%}.controls{margin-top:10px;justify-content:start;gap:6px}article{max-width:100%}header{padding:10px 3%}small{margin:0;font-size:9px}button,select{padding:8px;font-size:12px}#hint{font-size:11px}h2{font-size:16px}b{font-size:14px}input{flex:1}}
 </style>
-<header><i></i><b>SENTRY</b><small>02 / Hardware</small><button id=back>Back to device</button></header>
-<main><canvas></canvas><div id=hint>Drag to rotate &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Click a part for a closer look</div><div id=tip hidden></div></main>
+<header><i></i><b>SENTRY</b><small>Hardware</small><button id=back>Back to device</button></header>
+<main><canvas></canvas><div id=hint>Drag to rotate &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Click a part to inspect it</div><div id=tip hidden></div></main>
 <footer><article aria-live=polite><label></label><h2></h2><div id=desc></div></article>
 <div class=controls><button id=prev aria-label="Previous component">‹</button><select aria-label="Part"></select><button id=next aria-label="Next component">›</button><button id=toggle>Reassemble</button><input aria-label="Layer spacing" type=range min=0 max=100 value=100><button id=reset>Reset view</button></div></footer>
 <script type=module>
@@ -118,9 +118,9 @@ function choose(k){
 focus=k;sel.value=k;zoom=1;dirty=1;tip.hidden=true
 if(k>=0){yaw=[3,5,4,7,6].includes(k)?.20:.47;pitch=.10}
 else{yaw=.49;pitch=.095}
-$('label').textContent=k<0?'Sentry / 02':String(k+1).padStart(2,'0')+' / 13'
-$('h2').textContent=k<0?'Door sensor and frame magnet':parts[k][1]
-$('#desc').textContent=k<0?'The sensor moves with the door. The smaller piece stays on the frame.':parts[k][2]
+$('label').textContent=k<0?'Sentry':String(k+1).padStart(2,'0')+' / 13'
+$('h2').textContent=k<0?'Sensor and magnet':parts[k][1]
+$('#desc').textContent=k<0?'The sensor mounts to the door and the magnet to the frame.':parts[k][2]
 $('#toggle').textContent=k>=0?'All parts':+slider.value?'Reassemble':'Explode'
 }
 sel.onchange=()=>choose(+sel.value);choose(-1)

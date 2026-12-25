@@ -426,16 +426,16 @@ function updateControls() {
 
     if (normal) {
         get("sectionNumber").textContent =
-            "01 / TEST ENVIRONMENT"
+            ""
 
         get("viewTitle").textContent = "Apartment 07A"
-        get("viewSubtitle").textContent = "Interior entrance"
+        get("viewSubtitle").textContent = "Front door"
 
         get("hint").textContent = tool === "fist"
             ? "Hold to build force. Release to knock."
             : locked
-                ? "Pull or rapidly move the handle up and down."
-                : "Drag to move. Flick and release to slam."
+                ? "Drag the handle up and down to shake it."
+                : "Drag to move the door. Flick to slam."
 
         canvas.style.cursor = tool === "hand"
             ? "grab"
@@ -444,39 +444,39 @@ function updateControls() {
 
     if (inspecting) {
         get("sectionNumber").textContent =
-            "02 / DEVICE INSPECTION"
+            ""
 
         get("viewTitle").textContent = "Sentry"
         get("viewSubtitle").textContent =
-            "Interior mounting position"
+            "Door sensor"
 
         get("hint").textContent =
-            "Explore the enclosure and magnetic contact."
+            "Select Explore hardware to see inside."
 
         canvas.style.cursor = "default"
     }
 
     if (exploring) {
         get("sectionNumber").textContent =
-            "03 / HARDWARE"
+            "HARDWARE"
 
-        get("viewTitle").textContent = "Exploded assembly"
-        get("viewSubtitle").textContent = "Enclosure concept"
+        get("viewTitle").textContent = "Internal components"
+        get("viewSubtitle").textContent = "Door sensor"
 
         get("hint").textContent =
-            "Select an individual component."
+            "Click a part to inspect it."
 
         canvas.style.cursor = "pointer"
     }
 
     if (replaying) {
         get("sectionNumber").textContent =
-            "04 / INCIDENT REPLAY"
+            "REPLAY"
 
         get("viewTitle").textContent = replay.item.title
 
         get("viewSubtitle").textContent =
-            "Recorded simulation · " + replay.item.time
+            "Replay · " + replay.item.time
 
         canvas.style.cursor = "default"
     }
@@ -872,7 +872,7 @@ function environmentalSignal() {
 
     if (elapsed > noise.duration) {
         get("noiseResult").textContent =
-            noise.name + " · Simulated interference completed."
+            noise.name + " · Complete."
 
         noise = null
         return 0

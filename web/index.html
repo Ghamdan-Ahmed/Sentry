@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
-    <title>Sentry | Interactive Simulation</title>
+    <title>Sentry | Front door</title>
 
     <link rel="stylesheet" href="style.css">
     <link rel="icon" href="data:,">
@@ -27,12 +27,9 @@
         SENTRY
     </div>
 
-    <div class="session">
-        <i></i>
-        INTERACTIVE SIMULATION
-    </div>
+    
 
-    <button id="reset">Reset simulation</button>
+    <button id="reset">Reset</button>
 </header>
 
 <main>
@@ -42,9 +39,9 @@
         <div id="scene"></div>
 
         <div class="location">
-            <small id="sectionNumber">01 / TEST ENVIRONMENT</small>
+            <small id="sectionNumber"></small>
             <h1 id="viewTitle">Apartment 07A</h1>
-            <p id="viewSubtitle">Interior entrance</p>
+            <p id="viewSubtitle">Front door</p>
         </div>
 
         <div id="securityAlert" hidden>
@@ -60,7 +57,7 @@
         </div>
 
         <div id="heatLegend" hidden>
-            <small>ESTIMATED SENSITIVITY</small>
+            <small>SENSITIVITY</small>
             <div class="gradient"></div>
             <div class="between">
                 <span>Lower</span>
@@ -106,8 +103,8 @@
     <aside>
 
         <div class="between">
-            <small>DEVICE MONITOR</small>
-            <small class="orange">SIMULATED</small>
+            <small>DEVICE</small>
+            <small class="orange">DEMO</small>
         </div>
 
         <div class="device">
@@ -117,7 +114,7 @@
 
             <div>
                 <h2>Sentry</h2>
-                <p>Door-mounted sensor</p>
+                <p>Door sensor</p>
             </div>
         </div>
 
@@ -141,22 +138,22 @@
 
                 <div class="security">
                     <div class="between">
-                        <small>SECURITY MODE</small>
+                        <small>SECURITY</small>
                         <strong id="securityStatus">DISARMED</strong>
                     </div>
 
                     <button id="armSystem">Arm system</button>
 
                     <p id="armDescription">
-                        Monitoring door activity.
+                        Alerts are off.
                     </p>
                 </div>
 
                 <div class="event">
-                    <small>CURRENT STATE</small>
+                    <small>ACTIVITY</small>
                     <h2 id="state">Idle</h2>
                     <p id="detail">Door closed · Unlocked</p>
-                    <p id="monitorText">Monitoring active</p>
+                    <p id="monitorText"></p>
                 </div>
 
                 <div class="readings">
@@ -171,7 +168,7 @@
                     </div>
 
                     <div>
-                        Sensor separation
+                        Magnet gap
                         <strong id="gap">9 mm</strong>
                     </div>
                 </div>
@@ -193,7 +190,7 @@
                 </div>
 
                 <div class="block">
-                    <small>ACTIVITY LOG</small>
+                    <small>HISTORY</small>
                     <div id="log"></div>
                 </div>
 
@@ -202,15 +199,15 @@
             <div id="analysis" class="tab" hidden>
 
                 <div class="block">
-                    <small>SENSOR VISUALIZATION</small>
+                    <small>VISUALIZATION</small>
 
                     <label class="toggle">
-                        Sensitivity overlay
+                        Sensitivity map
                         <input type="checkbox" id="heatmap">
                     </label>
 
                     <label class="toggle">
-                        Impact propagation
+                        Impact waves
                         <input type="checkbox" id="waves" checked>
                     </label>
 
@@ -222,22 +219,22 @@
                 </div>
 
                 <div class="block">
-                    <small>SENSOR POSITION</small>
+                    <small>MOUNTING POSITION</small>
 
                     <select id="placement">
-                        <option value="upper">Upper handle side</option>
+                        <option value="upper">Above the handle</option>
                         <option value="middle">Middle handle side</option>
                         <option value="lower">Lower handle side</option>
                         <option value="hinge">Upper hinge side</option>
                     </select>
 
                     <p id="placementNote">
-                        Changing position adjusts the simulated sensor response.
+                        Move the sensor to compare readings.
                     </p>
                 </div>
 
                 <div class="block">
-                    <small>LIVE MEASUREMENTS</small>
+                    <small>SENSOR READINGS</small>
 
                     <div class="readings">
                         <div>
@@ -264,7 +261,7 @@
 
                 <div class="block">
 
-                    <small>RANDOM FOREST MODEL</small>
+                    <small>RANDOM FOREST</small>
 
                     <h3 id="modelState">Connecting...</h3>
 
@@ -279,8 +276,7 @@
                     </button>
 
                     <p>
-                        Uses simulated sensor samples.
-                        Model performance on these samples is unvalidated.
+                        These readings come from the demo. Accuracy was measured separately on recorded door movements.
                     </p>
 
                 </div>
@@ -309,14 +305,14 @@
 
                 <div class="block">
 
-                    <small>ENVIRONMENTAL TESTING</small>
+                    <small>BACKGROUND NOISE</small>
 
                     <button data-noise="footsteps" class="wide">
                         Nearby footsteps
                     </button>
 
                     <button data-noise="neighbor" class="wide">
-                        Neighboring door slam
+                        Door slamming nearby
                     </button>
 
                     <button data-noise="hvac" class="wide">
@@ -324,11 +320,11 @@
                     </button>
 
                     <button data-noise="touch" class="wide">
-                        Accidental contact
+                        Accidental bump
                     </button>
 
                     <p id="noiseResult">
-                        Simulated interference tests.
+                        
                     </p>
 
                 </div>
@@ -338,18 +334,18 @@
             <div id="incidents" class="tab" hidden>
 
                 <div class="between">
-                    <small>INCIDENT HISTORY</small>
+                    <small>INCIDENTS</small>
                     <strong id="incidentCount">0</strong>
                 </div>
 
                 <p class="muted">
-                    Recorded within this simulation session.
+                    Saved for this session.
                 </p>
 
                 <div id="incidentList"></div>
 
                 <div class="block">
-                    <small>EVENT RECORDING</small>
+                    <small>RECORDING</small>
 
                     <button class="wide" id="exportLive">
                         Export last 5 seconds
@@ -368,7 +364,7 @@
         <div id="inspectionPanel" hidden>
 
             <div class="event">
-                <small>DEVICE INSPECTION</small>
+                <small>DEVICE</small>
                 <h2>Assembly</h2>
 
                 <p>
