@@ -784,3 +784,255 @@ header #reset {
     padding-right: 18px;
 }
 
+
+
+/* Door drag guide */
+
+#dragGuide {
+    position: absolute;
+    top: 52%;
+    left: 65%;
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    pointer-events: none;
+    user-select: none;
+    color: #f0b274;
+    opacity: .86;
+    transition: opacity .24s ease;
+    filter: drop-shadow(0 2px 4px rgba(0,0,0,.55));
+}
+
+#dragGuide[hidden] {
+    display: none !important;
+}
+
+#dragGuide .dragDirection {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    height: 34px;
+}
+
+#dragGuide .dragDirection span {
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: .15px;
+    color: #f5f3ef;
+    white-space: nowrap;
+    text-shadow: 0 1px 4px rgba(0,0,0,.65);
+}
+
+#dragGuide .dragDirection svg {
+    flex-shrink: 0;
+    display: block;
+}
+
+#dragGuide .dragTrack {
+    position: relative;
+    width: 1px;
+    height: 46px;
+    margin: 5px 0 5px 10.5px;
+    background: linear-gradient(
+        to bottom,
+        rgba(240,178,116,.15),
+        rgba(240,178,116,.65),
+        rgba(240,178,116,.15)
+    );
+}
+
+#dragGuide .dragPoint {
+    position: absolute;
+    width: 5px;
+    height: 5px;
+    top: 50%;
+    left: 50%;
+    border-radius: 50%;
+    transform: translate(-50%,-50%);
+    background: #efb273;
+    box-shadow: 0 0 7px rgba(239,178,115,.25);
+}
+
+#dragGuide .dragUp svg {
+    animation: sentryGuideUp 3.2s ease-in-out infinite;
+}
+
+#dragGuide .dragDown svg {
+    animation: sentryGuideDown 3.2s ease-in-out infinite;
+}
+
+@keyframes sentryGuideUp {
+    0%, 65%, 100% {
+        transform: translateY(0);
+    }
+    80% {
+        transform: translateY(-3px);
+    }
+}
+
+@keyframes sentryGuideDown {
+    0%, 65%, 100% {
+        transform: translateY(0);
+    }
+    80% {
+        transform: translateY(3px);
+    }
+}
+
+#dragGuide.dragging {
+    opacity: .12;
+}
+
+.viewer:has(#securityAlert:not([hidden])) #dragGuide {
+    opacity: 0;
+}
+
+@media (max-width: 1100px) {
+    #dragGuide {
+        left: 69%;
+    }
+}
+
+@media (max-width: 700px) {
+    #dragGuide {
+        left: 76%;
+        transform: translateY(-50%) scale(.85);
+        transform-origin: left center;
+    }
+
+    #dragGuide .dragTrack {
+        height: 32px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #dragGuide .dragDirection svg {
+        animation: none;
+    }
+}
+
+
+/* Sentry subtle drag guide */
+
+#dragGuide {
+    left: 61.5%;
+    top: 52%;
+    opacity: .55;
+    transform: translateY(-50%) scale(.82);
+    transform-origin: left center;
+    transition: opacity .25s ease;
+    color: #e9b780;
+    filter: drop-shadow(0 1px 2px rgba(0,0,0,.35));
+    pointer-events: none;
+    user-select: none;
+}
+
+#dragGuide[hidden] {
+    display: none !important;
+}
+
+#dragGuide .dragDirection {
+    gap: 7px;
+    height: 30px;
+}
+
+#dragGuide .dragDirection span {
+    font-size: 14px;
+    font-weight: 400;
+    letter-spacing: .1px;
+    color: #fff8ef;
+    text-shadow: 0 1px 3px rgba(0,0,0,.6);
+}
+
+#dragGuide .dragDirection svg {
+    animation: none !important;
+    width: 20px;
+    height: 26px;
+}
+
+#dragGuide .dragDirection svg path {
+    stroke-width: 1.5;
+}
+
+#dragGuide .dragTrack {
+    height: 35px;
+    margin: 4px 0 4px 9.5px;
+    background: linear-gradient(
+        to bottom,
+        rgba(237,187,132,.12),
+        rgba(237,187,132,.60),
+        rgba(237,187,132,.12)
+    );
+}
+
+#dragGuide .dragPoint {
+    width: 4px;
+    height: 4px;
+    background: #e9b780;
+    box-shadow: none;
+}
+
+#dragGuide.near-guide {
+    opacity: .82;
+}
+
+#dragGuide.dragging {
+    opacity: .42;
+}
+
+.viewer:has(#securityAlert:not([hidden])) #dragGuide {
+    opacity: 0;
+}
+
+@media (max-width: 1100px) {
+    #dragGuide {
+        left: 65%;
+        transform: translateY(-50%) scale(.79);
+    }
+}
+
+@media (max-width: 700px) {
+    #dragGuide {
+        left: 73%;
+        transform: translateY(-50%) scale(.76);
+        opacity: .65;
+    }
+}
+
+
+/* Subtle handle indicator */
+
+#sentryHandleDot {
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #efb575;
+    box-shadow: 0 0 7px rgba(239,181,117,.38);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: 3;
+    animation: sentrySoftBlink 2.8s ease-in-out infinite;
+}
+
+#sentryHandleDot[hidden] {
+    display: none !important;
+}
+
+@keyframes sentrySoftBlink {
+    0%, 100% {
+        opacity: .22;
+    }
+    50% {
+        opacity: .78;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #sentryHandleDot {
+        animation: none;
+        opacity: .55;
+    }
+}
