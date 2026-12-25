@@ -757,3 +757,30 @@ strong {
         transition: none;
     }
 }
+
+
+/* Dashboard spacing */
+
+#sectionNumber:empty,
+#monitorText:empty,
+#noiseResult:empty {
+    display: none;
+}
+
+.location #sectionNumber:empty + #viewTitle {
+    margin-top: 0;
+}
+
+.location #viewTitle {
+    letter-spacing: -0.6px;
+}
+
+.location #viewSubtitle {
+    margin-top: 6px;
+}
+
+header #reset {
+    padding-left: 18px;
+    padding-right: 18px;
+}
+
