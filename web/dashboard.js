@@ -1,4 +1,15 @@
+import * as sfx from "./sfx.js"
+
 const get = id => document.getElementById(id)
+
+const sfxToggle = get("sfxToggle")
+if (sfxToggle) {
+    sfxToggle.addEventListener("click", () => {
+        const on = sfx.toggleEnabled()
+        sfxToggle.textContent = on ? "SFX: ON" : "SFX: OFF"
+        sfxToggle.setAttribute("aria-pressed", String(on))
+    })
+}
 
 const samples = []
 const inferenceSamples = []
@@ -489,6 +500,7 @@ function knock(strength) {
     knockDeadline = now + 750
 
     event("Knocking", false)
+    sfx.playEvent("knock")
 
     if (strength > 0.88 && armed) {
         raiseAlert(
@@ -575,6 +587,7 @@ function gesture(position, isLocked) {
         reversals = []
 
         event("Shaking", false)
+        sfx.playEvent("shake")
 
         if (armed) {
             raiseAlert(
@@ -640,6 +653,10 @@ function update(angle, speed, isLocked, gap) {
         log("System armed", true)
     }
 
+    if (!previous && doorOpen) {
+        sfx.playEvent("open")
+    }
+
     if (!previous && doorOpen && armed) {
         raiseAlert(
             "critical",
@@ -649,6 +666,7 @@ function update(angle, speed, isLocked, gap) {
     }
 
     if (previous && !doorOpen) {
+        sfx.playEvent("close")
         log("Door closed")
     }
 
