@@ -1,86 +1,305 @@
 # Sentry
 
-**What happened while the door was still closed?**
+**A subscription-free door security system that recognizes activity even when the door remains closed.**
 
-![Sentry enclosure and magnetic contact, product rendering](docs/images/sentry.jpg)
+### [Launch the interactive demo ↗](https://sentry-door.onrender.com/)
 
-A visitor knocks twice. A few minutes later, someone pulls hard on the locked handle. In both cases the magnet stays next to the switch. A contact sensor reports the same thing both times.
+No installation or account required. The demo runs in your browser with a hosted Python backend. Allow up to a minute for the server to wake up after periods of inactivity.
 
-We taped a phone to a door to see how much of that difference we could pick up through movement alone. Sentry combines a motion classifier with rotation, impact timing and magnetic contact. The prototype runs locally, without a camera, microphone or subscription.
+[How it works](#how-it-works) · [Interactive demo](#interactive-demo) · [Machine learning](#machine-learning) · [Results](#results) · [Hardware](#hardware) · [Local installation](#local-installation)
 
-[Run the demo](#run-the-demo) · [Knocking vs. shaking](#knocking-vs-shaking) · [Results](#results) · [Hardware](#hardware)
+![Sentry enclosure and magnetic contact](docs/images/sentry.jpg)
 
-## Run the demo
+## Overview
 
-Use Python 3.11. The commands below are for Windows PowerShell. The apartment loads Three.js from a CDN, so keep an internet connection for that view. The Python server runs inference locally using the included models.
+A visitor knocks twice. A few minutes later, someone repeatedly pulls on the locked handle. In both situations, a conventional magnetic contact sensor reports exactly the same thing. The door is closed.
+
+Sentry was built to distinguish between those interactions.
+
+We collected physical motion data from doors using smartphone sensors, trained a machine learning classifier, designed a compact sensor enclosure and developed an interactive 3D environment where anyone can experiment with the detection system.
+
+We also believe that basic home security should be available for a reasonable, one-time purchase. Sentry was designed around that principle, with no subscription requirement, camera or microphone.
+
+## How it works
+
+Sentry combines three sources of information to interpret activity at a door.
+
+| Component | Function |
+| --- | --- |
+| Accelerometer | Measures acceleration, sudden impacts and vibrations |
+| Gyroscope | Measures rotational velocity and direction |
+| Magnetic contact | Determines whether the door and frame are aligned |
+
+The detection pipeline combines machine learning predictions with physical measurements such as impact duration, accumulated rotation, directional consistency and magnetic contact.
+
+Sentry recognizes six activity categories.
+
+- Idle
+- Opening
+- Closing
+- Knocking
+- Shaking
+- Slamming
+
+A separate security layer monitors suspicious activity and generates alerts when the system is armed.
+
+## Interactive demo
+
+**[Open Sentry in your browser](https://sentry-door.onrender.com/)**
+
+The demonstration recreates an apartment entrance with an interactive door, adjustable sensor placement and simulated motion readings processed by the trained classification models.
+
+### Things to try
+
+1. **Open and close the door.** Drag the handle downward to open and upward to close. Watch the accelerometer and gyroscope respond.
+2. **Knock on the door.** Select Knock, hold the mouse button to increase impact strength and release.
+3. **Analyze the movement.** Open Analysis and select Analyze motion to compare the Random Forest prediction with the final detection.
+4. **Test forced entry detection.** Lock the door, arm the system and repeatedly shake the handle. Observe the alert while the magnetic contact remains aligned.
+5. **Review an incident.** Open Incidents to replay captured activity or export the associated sensor readings.
+6. **Explore the hardware.** Close the door and select Inspect device, followed by Explore hardware. Separate the assembly and select individual components.
+
+Allow the nine-second sample window to clear between independent motion classification tests.
+
+### Additional features
+
+- Real-time acceleration and gyroscope graphs
+- Adjustable sensor mounting positions
+- Sensitivity maps and impact wave visualization
+- Environmental interference testing
+- Incident history and playback
+- CSV export
+- Interactive hardware assembly
+- Model performance comparison
+
+## Machine learning
+
+### Data collection
+
+We mounted smartphones directly onto doors and used phyphox to record linear acceleration and angular velocity at a target sampling rate of 100 Hz.
+
+The recordings covered ordinary door movements, impacts, aggressive shaking and periods of inactivity.
+
+Our preprocessing pipeline cleans the recordings, removes recording-related disturbances and extracts 33 numerical features describing motion intensity, variability, rotation and duration.
+
+### Classification
+
+The primary classifier is a Random Forest consisting of 200 decision trees.
+
+We evaluated two preprocessing approaches.
+
+- **Full recordings** preserve the original recording window and surrounding motion context.
+- **Segmented recordings** isolate periods of detected movement and remove surrounding inactivity.
+
+Both models are included in the repository. The full-recording model serves as the primary classifier, while the segmented model provides an experimental comparison.
+
+### Sensor fusion
+
+One of the most interesting problems we encountered during development was distinguishing a heavy knock from sustained shaking.
+
+Both interactions can produce significant acceleration peaks. Their motion patterns, however, differ considerably.
+
+A knock typically produces a brief impact followed by rapidly diminishing vibrations. Shaking produces repeated changes in force over a longer period.
+
+Sentry evaluates these characteristics alongside the model prediction to determine the final activity classification.
+
+## Knocking vs. shaking
+
+During development, we observed the following results from two separate simulated interactions.
+
+| Measurement | Heavy knock | Sustained shaking |
+| --- | ---: | ---: |
+| Random Forest prediction | Shaking | Shaking |
+| Shaking model score | 66.5% | 83.0% |
+| Net rotation | 0.1° | 0.1° |
+| Final detection | **Knocking** | **Shaking** |
+
+Despite both interactions producing nearly identical net rotation, the duration and distribution of movement provided additional information that helped distinguish them.
+
+The heavy knock settled quickly while the door remained closed. The sustained shaking produced repeated movement over time.
+
+The dashboard displays the model prediction and final detection separately so users can inspect how the system reaches its conclusions.
+
+The Monitor tab responds directly to simulator gestures and security rules. The Analysis tab sends simulated sensor readings to the Python classification backend.
+
+[View knock recordings, detection logic and repeatable tests](docs/knocking.md)
+
+## Results
+
+The primary Random Forest achieved **96.32% mean accuracy** across five-fold cross-validation on 109 recorded active-motion samples.
+
+| Model | Mean accuracy | Macro F1 |
+| --- | ---: | ---: |
+| Full-recording Random Forest | **96.32%** | **95.38%** |
+| Segmented Random Forest | 73.46% | 73.79% |
+
+The full-recording classifier correctly classified 105 of 109 out-of-fold predictions.
+
+### Evaluation dataset
+
+| Activity | Samples |
+| --- | ---: |
+| Opening | 25 |
+| Closing | 22 |
+| Knocking | 10 |
+| Shaking | 20 |
+| Slamming | 32 |
+| **Total evaluated** | **109** |
+
+An additional 11 idle windows were used during training. These originated from a single continuous recording and were excluded from the evaluation to avoid treating closely related windows as independent observations.
+
+### What we learned
+
+We initially expected removing inactive portions of each recording to improve classification.
+
+Instead, segmentation reduced mean accuracy by 22.86 percentage points. The full recordings preserved information that proved useful to the classifier, including the duration and surrounding context of each interaction.
+
+This result informed our decision to retain the full-recording Random Forest as the primary model.
+
+The reported performance applies to the recorded evaluation dataset. Performance across unfamiliar doors, the interactive simulation and the complete security alert system requires separate evaluation.
+
+[Evaluation metrics](results/model_comparison.json) · [Baseline predictions](results/baseline_predictions.csv) · [Segmented predictions](results/segmented_predictions.csv)
+
+## Hardware
+
+![Exploded Sentry assembly](docs/images/hardware.png)
+
+The hardware design consists of a compact door-mounted sensor and a smaller magnetic enclosure attached to the surrounding frame.
+
+The enclosure was designed in Autodesk Fusion and incorporated into the interactive hardware viewer.
+
+### Specifications
+
+| Component | Specification |
+| --- | --- |
+| Main enclosure | 45 × 16 × 12 mm |
+| Circuit board | 12 × 38 mm |
+| Motion sensor | Bosch BMI270 |
+| Magnetic switch | Texas Instruments DRV5032 |
+| Bluetooth controller | Nordic nRF52832 |
+| Battery | CR1025 coin cell |
+| Status indicator | LED with light guide |
+| Mounting | Interior door and frame |
+
+### Design files
+
+- [STEP assembly](hardware/Sentry_V2.step)
+- [GLB model](hardware/Sentry_V2.glb)
+- [Interactive hardware viewer](web/Sentry_Inspect.html)
+
+The standalone HTML viewer can be downloaded and opened directly in a browser. It includes an exploded assembly, individual component inspection, zoom and rotation controls.
+
+The hardware design represents the intended physical implementation. The motion recordings used for development were collected using smartphone sensors.
+
+## Technology stack
+
+| Area | Technologies |
+| --- | --- |
+| Machine learning | Python, scikit-learn, Random Forest |
+| Data processing | NumPy, pandas, SciPy |
+| Model persistence | Joblib |
+| Data collection | phyphox |
+| Frontend | JavaScript, HTML, CSS |
+| 3D rendering | Three.js, WebGL |
+| Backend | Python, Flask |
+| Deployment | Render, Gunicorn |
+| Hardware design | Autodesk Fusion |
+| Version control | Git, GitHub |
+
+## Local installation
+
+The [hosted demonstration](https://sentry-door.onrender.com/) is available without installation.
+
+To run Sentry locally or experiment with the source code, use Python 3.11 and the following commands in Windows PowerShell.
+
+### 1. Clone the repository
 
 ```powershell
 git clone https://github.com/Ghamdan-Ahmed/Sentry.git
 cd Sentry
+```
+
+### 2. Create a virtual environment
+
+```powershell
 py -3.11 -m venv .venv
+```
+
+### 3. Install dependencies
+
+```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+### 4. Start the application
+
+```powershell
 .\.venv\Scripts\python.exe server.py
 ```
 
-Open [localhost:8000](http://localhost:8000). Leave the terminal running. Press Ctrl+C to stop. The [status endpoint](http://localhost:8000/api/status) reports which models loaded. A static file server can display the interface but cannot answer prediction requests.
+Open [http://localhost:8000](http://localhost:8000) in your browser.
 
-### Try it in a minute
+The trained models are included in the repository, so retraining is unnecessary.
 
-1. **Lock the door** and arm the system. Select **Knock**, hold over the wood and release.
-2. Once the vibration settles, open **Analysis** and analyze the motion. Compare the model scores with the final decision.
-3. Let the nine-second sample window clear. Select **Grab** and shake the locked handle for two seconds. Analyze again.
-4. Check **Incidents** to replay a captured alert or export its samples. Disarm before trying a normal opening.
-5. Close the door and choose **Inspect device → Explore hardware**. Click a component to bring it forward.
+The local Python server handles model inference. The apartment environment loads Three.js from a CDN and requires an internet connection for those dependencies.
 
-## Knocking vs. shaking
+Press Ctrl+C to stop the server.
 
-In one simulated heavy knock the Random Forest scored shaking at **66.5%**. The door barely rotated and the impact faded quickly. The decision layer called it a knock. In a separate sustained shake the model scored shaking at **83%** and the decision layer agreed.
+### Verify the installation
 
-Both interactions ended with **0.1° of net rotation**. That number alone misses the back-and-forth movement. Sentry also checks how much rotation accumulated along the way and how long the vibration lasted.
+```powershell
+.\.venv\Scripts\python.exe tests\smoke.py
+```
 
-The **Monitor** tab responds directly to simulator gestures and security rules. **Analysis** sends the simulated sensor readings to Python. The model scores and the combined decision are displayed separately so you can see disagreements. A short accidental bump can still resemble a knock. An alert describes activity, not a person's intent.
+The smoke test checks model availability, hardware viewer delivery, API responses and the classification of a synthetic knock.
 
-[Knock recordings, timing rules and repeatable tests](docs/knocking.md)
+## API
 
-## Results
+| Endpoint | Method | Description |
+| --- | --- | --- |
+| `/api/status` | GET | Model availability and configuration |
+| `/api/predict` | POST | Motion classification and sensor fusion |
+| `/api/evaluation` | GET | Saved model evaluation results |
 
-We recorded linear acceleration and angular velocity with phyphox at a target rate of 100 Hz. The training pipeline extracts 33 features and fits a 200-tree Random Forest. The saved five-fold comparison covers **109 active samples**.
+[Live model status](https://sentry-door.onrender.com/api/status) · [Live evaluation results](https://sentry-door.onrender.com/api/evaluation)
 
-| Input | Mean fold accuracy | Macro F1 |
-| --- | ---: | ---: |
-| Full recordings | 96.32% | 95.38% |
-| Trimmed motion segments | 73.46% | 73.79% |
+## Repository structure
 
-We expected trimming quiet periods to help. Accuracy fell by 22.86 percentage points, so we kept the full-recording classifier as the primary model.
-
-The baseline got **105 of 109** out-of-fold predictions right. The event counts were closing (22), knocking (10), opening (25), shaking (20), slamming (32).
-
-The comparison used 11 idle windows for training only. They came from one recording, so we cannot estimate idle performance from this run. The scores apply to the recorded dataset. They do not measure the simulator, combined alert logic or performance on unseen doors.
-
-[Metrics](results/model_comparison.json) · [Full recording predictions](results/baseline_predictions.csv) · [Segment predictions](results/segmented_predictions.csv)
-
-## Hardware
-
-![Exploded assembly in the interactive hardware viewer](docs/images/hardware.png)
-
-The **45 × 16 × 12 mm** housing mounts inside the apartment. The smaller magnet stays on the frame. The CAD layout places a BMI270 motion sensor, DRV5032 magnetic switch and nRF52832 Bluetooth controller on a 12 × 38 mm board with a CR1025 cell behind it.
-
-[STEP assembly](hardware/Sentry_V2.step) · [GLB model](hardware/Sentry_V2.glb) · [Standalone viewer](web/Sentry_Inspect.html)
-
-Download the HTML file and open it in a browser to inspect the hardware offline. The viewer adds surface details to the CAD geometry. The physical recordings came from phones. The electronics layout is a design model, with board routing, battery life and magnetic switching distance still to test.
-
-## Code and data
-
-| File | Role |
+| File or directory | Purpose |
 | --- | --- |
-| [process.py](process.py) | Clean CSVs and extract features |
-| [motion.py](motion.py) | Find motion segments and compute rotation |
-| [src/experiment.py](src/experiment.py) | Compare preprocessing methods |
-| [src/train_final.py](src/train_final.py) | Fit the final model |
-| [server.py](server.py) | Serve the demo, score samples and combine evidence |
-| [web](web/) | Apartment, monitor and incident playback |
-| [tests/smoke.py](tests/smoke.py) | Check the local API and a synthetic impact |
+| [data/raw](data/raw/) | Original sensor recordings |
+| [data/processed](data/processed/) | Extracted motion features |
+| [models](models/) | Trained classifiers and metadata |
+| [results](results/) | Evaluation metrics and predictions |
+| [hardware](hardware/) | CAD assembly and 3D models |
+| [web](web/) | Interactive apartment, dashboard and hardware viewer |
+| [docs](docs/) | Technical documentation and project images |
+| [process.py](process.py) | Data cleaning and feature extraction |
+| [motion.py](motion.py) | Motion segmentation and rotation calculations |
+| [src/experiment.py](src/experiment.py) | Preprocessing comparison |
+| [src/train_final.py](src/train_final.py) | Final classifier training |
+| [server.py](server.py) | Local server and motion classification |
+| [deployment.py](deployment.py) | Hosted application backend |
+| [tests/smoke.py](tests/smoke.py) | Automated integration checks |
 
-Run `.\.venv\Scripts\python.exe tests\smoke.py` from the repository root. The test starts its own temporary server. Training is optional. Regenerating features or training models can replace saved artifacts, so use a separate branch for experiments.
+## Future development
+
+The next stage of Sentry focuses on translating the software and hardware design into a manufactured device.
+
+- Fabricate and assemble the circuit board.
+- Evaluate battery consumption and Bluetooth communication.
+- Test magnetic switching distances and mounting tolerances.
+- Expand the dataset across different door materials, sizes and buildings.
+- Measure false alarm rates during extended real-world operation.
+- Investigate embedded classification for independent operation.
+
+## Project
+
+Sentry was developed for ForgeHacks 2026 as an exploration of affordable, privacy-conscious home security.
+
+The project includes physical data collection, trained machine learning models, comparative evaluation, sensor fusion, hardware design and a publicly accessible interactive demonstration.
+
+**[Try Sentry ↗](https://sentry-door.onrender.com/)**
+
+---
 
 The hardware viewer includes [Three.js](web/Three-LICENSE.txt).
