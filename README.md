@@ -298,7 +298,7 @@ Sentry was developed for ForgeHacks 2026 as an exploration of affordable, privac
 
 The project includes physical data collection, trained machine learning models, comparative evaluation, sensor fusion, hardware design and a publicly accessible interactive demonstration.
 
-**[Try Sentry ↗](https://sentry-door.onrender.com/)**
+**[Try Sentry](https://sentry-door.onrender.com/)**
 
 ---
 
