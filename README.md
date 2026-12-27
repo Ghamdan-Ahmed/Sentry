@@ -2,7 +2,7 @@
 
 **A subscription-free door security system that recognizes activity even when the door remains closed.**
 
-### [Launch the interactive demo ↗](https://sentry-door.onrender.com/)
+### [Launch the interactive demo](https://sentry-door.onrender.com/)
 
 No installation or account required. The demo runs in your browser with a hosted Python backend. Allow up to a minute for the server to wake up after periods of inactivity.
 
